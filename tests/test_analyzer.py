@@ -1190,7 +1190,7 @@ def test_se_before_a_clitic_of_the_third_person_is_the_dative(morph):
 
 
 def test_acronym_of_the_dictionary_in_capitals_keeps_abbr(morph):
-    iva = morph.analyze_sentence("JUPPÉ SUBIÓ EL IVA EN UN PUNTO .".split())[3][0]
+    iva = morph.analyze_sentence(["JUPPÉ", "SUBIÓ", "EL", "IVA", "EN", "UN", "PUNTO", "."])[3][0]
     assert (iva.pos, iva.feats) == ("PROPN", {"Abbr": "Yes"})
 
 
