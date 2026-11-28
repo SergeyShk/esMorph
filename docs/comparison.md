@@ -121,7 +121,7 @@ simplemma keeps its answers in a cache: with the cache filled by an earlier run 
 | Growth of process memory | 12.4 MB | 131 MB | 305 MB | 578 MB |
 | Every further process | 5.8 MB | 129 MB | 359 MB | 1.6 GB |
 
-The dictionary file of esMorph is mapped into memory, so `multiprocessing` or joblib processes and web server workers share it: most of the 12.4 MB of the first process is the dictionary, and every further process adds only its own tables, models and analyses. The context model is read on the first analysis of a sentence: about 2 ms and 4 MB more; the model of unknown words on the first guessed word: about 1.5 ms and 1.4 MB more.
+The dictionary file of esMorph is mapped into memory, so `multiprocessing` or joblib processes and web server workers share it: most of the 12.4 MB of the first process is the dictionary, and every further process adds only its own tables, models and analyses. The context model is read on the first analysis of a sentence: about 2 ms and 4 MB more; the model of unknown words on the first guessed word: about 1.5 ms and 1.4 MB more. Simultaneous first calls of an analyzer from several threads build a model once.
 
 ## How it was measured { #method }
 

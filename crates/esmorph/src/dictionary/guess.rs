@@ -363,11 +363,20 @@ impl Dictionary {
     /// of a word of the dictionary: the word form added one to its form at each of its endings, and
     /// without these ones the lists are as if the dictionary had not the word
     fn guess_candidates(&self, word: &str, exclude: &[Entry]) -> Vec<Candidate> {
-        let starts: Vec<usize> = word.char_indices().map(|(at, _)| at).collect();
-        let mut candidates: Vec<Candidate> = Vec::new();
-        let mut list: Vec<(Entry, u32)> = Vec::new();
-        for length in (1..=MAX_ENDING.min(starts.len().saturating_sub(1))).rev() {
-            let ending = &word[starts[starts.len() - length]..];
+        // The starts of the endings of 1..=MAX_ENDING letters, each shorter than the word
+        let mut starts = [0; MAX_ENDING];
+        let mut endings = 0;
+        for (at, _) in word.char_indices().rev().take(MAX_ENDING) {
+            if at == 0 {
+                break;
+            }
+            starts[endings] = at;
+            endings += 1;
+        }
+        let mut candidates: Vec<Candidate> = Vec::with_capacity(128);
+        let mut list: Vec<(Entry, u32)> = Vec::with_capacity(64);
+        for length in (1..=endings).rev() {
+            let ending = &word[starts[length - 1]..];
             let Some(forms) = (self.guesses.get(ending.as_bytes()))
                 .and_then(|offset| guess_list(self.guess_records(), offset))
             else {
@@ -383,17 +392,32 @@ impl Dictionary {
             if total < MIN_ENDING_COUNT {
                 continue;
             }
-            for &(entry, count) in &list {
-                if !candidates.iter().any(|known| known.entry == entry) {
-                    candidates.push(Candidate {
-                        entry,
-                        length,
-                        count,
-                        share: count as f32 / total as f32,
-                    });
+            candidates.extend(list.iter().map(|&(entry, count)| Candidate {
+                entry,
+                length,
+                count,
+                share: count as f32 / total as f32,
+            }));
+        }
+        // A form of a shorter ending that a longer one gave stays with the longer one. The forms
+        // seen are kept by open addressing in at least twice as many slots: 0 is an empty one
+        let mut seen = vec![0u64; (2 * candidates.len()).next_power_of_two()];
+        let mask = seen.len() - 1;
+        candidates.retain(|candidate| {
+            let Entry { table, form } = candidate.entry;
+            let key = ((u64::from(table) << 16) | u64::from(form)) + 1;
+            let mut at = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) as usize & mask;
+            loop {
+                match seen[at] {
+                    0 => {
+                        seen[at] = key;
+                        return true;
+                    }
+                    known if known == key => return false,
+                    _ => at = (at + 1) & mask,
                 }
             }
-        }
+        });
         candidates
     }
 

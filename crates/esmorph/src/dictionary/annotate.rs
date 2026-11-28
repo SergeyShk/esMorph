@@ -243,7 +243,7 @@ impl Dictionary {
             .and_then(|analysis| self.ud_tag(analysis.ud));
         match (analysis, tag) {
             (Some(analysis), Some(tag)) => {
-                let feats = self.feats.get_or_init(|| {
+                let feats = self.feats.get_or_build(|| {
                     (self.ud_tags())
                         .map(|tag| (tag.feats().len() > 0).then(|| tag.feats_string().into()))
                         .collect()

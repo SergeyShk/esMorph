@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::ops::Range;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use fst::Map;
 
@@ -19,11 +19,13 @@ use crate::rules::{
 };
 use crate::ud::{UdTag, UdTags};
 use crate::{clitics, colloquial};
+use once::BuildOnce;
 
 mod annotate;
 mod constraints;
 mod context;
 mod guess;
+mod once;
 mod own;
 mod paradigm;
 mod weights;
@@ -187,11 +189,11 @@ pub struct Dictionary {
     /// Tags of the analyses by rules; `None` if the table of tags has no room for them
     rule_tags: Option<RuleTags>,
     /// Made on the first annotation and shared by the copies
-    feats: Arc<OnceLock<TagFeats>>,
+    feats: Arc<BuildOnce<TagFeats>>,
     /// The context model, read on the first analysis of a sentence and shared by the copies
-    context: Arc<OnceLock<Result<context::Context, String>>>,
+    context: Arc<BuildOnce<Result<context::Context, String>>>,
     /// The paradigm model, read on the first guess and shared by the copies
-    paradigms: Arc<OnceLock<Result<paradigm::Paradigms, String>>>,
+    paradigms: Arc<BuildOnce<Result<paradigm::Paradigms, String>>>,
     /// Own words of the copy (`Dictionary::with_words`)
     own_words: Arc<own::OwnWords>,
     /// Places of the fields of every line of the section of diminutives: the starts of the lemma,
@@ -1072,32 +1074,26 @@ impl Dictionary {
         !self.layout.context.is_empty()
     }
 
-    /// The context model of the dictionary: read once for the dictionary and its copies
+    /// The context model of the dictionary: read once for the dictionary and its copies, by one
+    /// thread when several need it at once
     fn context(&self) -> Result<&context::Context, Error> {
-        // The model is built outside the cell: a fork from another thread while the cell is busy
-        // would leave the child waiting for it forever. Two threads may build it at once, one goes
-        // to the cell
-        let context = match self.context.get() {
-            Some(context) => context,
-            None => {
-                let bytes = &self.storage.bytes()[self.layout.context.clone()];
-                let built =
-                    if bytes.is_empty() {
-                        Err("the dictionary has no context model: a sentence cannot be analyzed in \
-                         context"
-                        .into())
-                    } else {
-                        // The message without the prefix of `Error::Format`, which wraps it below
-                        context::Model::parse(bytes)
-                            .map(|model| context::Context::new(model, &self.ud))
-                            .map_err(|err| match err {
-                                Error::Format(message) => message,
-                                err => err.to_string(),
-                            })
-                    };
-                self.context.get_or_init(move || built)
+        let context = self.context.get_or_build(|| {
+            let bytes = &self.storage.bytes()[self.layout.context.clone()];
+            if bytes.is_empty() {
+                Err(
+                    "the dictionary has no context model: a sentence cannot be analyzed in context"
+                        .into(),
+                )
+            } else {
+                // The message without the prefix of `Error::Format`, which wraps it below
+                context::Model::parse(bytes)
+                    .map(|model| context::Context::new(model, &self.ud))
+                    .map_err(|err| match err {
+                        Error::Format(message) => message,
+                        err => err.to_string(),
+                    })
             }
-        };
+        });
         context.as_ref().map_err(|message| {
             if self.has_context() {
                 Error::Format(message.clone())
@@ -1108,24 +1104,20 @@ impl Dictionary {
     }
 
     /// The paradigm model of the dictionary, `None` without it: read once for the dictionary and
-    /// its copies, outside the cell, as the context model
+    /// its copies, as the context model
     fn paradigm_model(&self) -> Result<Option<&paradigm::Paradigms>, Error> {
         let bytes = &self.storage.bytes()[self.layout.paradigm_model.clone()];
         if bytes.is_empty() {
             return Ok(None);
         }
-        let model = match self.paradigms.get() {
-            Some(model) => model,
-            None => {
-                let built = paradigm::Model::parse(bytes)
-                    .map(|model| paradigm::Paradigms::new(model, &self.ud, &self.suffixes))
-                    .map_err(|err| match err {
-                        Error::Format(message) => message,
-                        err => err.to_string(),
-                    });
-                self.paradigms.get_or_init(move || built)
-            }
-        };
+        let model = self.paradigms.get_or_build(|| {
+            paradigm::Model::parse(bytes)
+                .map(|model| paradigm::Paradigms::new(model, &self.ud, &self.suffixes))
+                .map_err(|err| match err {
+                    Error::Format(message) => message,
+                    err => err.to_string(),
+                })
+        });
         model
             .as_ref()
             .map(Some)
