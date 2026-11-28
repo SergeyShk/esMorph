@@ -42,7 +42,7 @@ pub(crate) use paradigm::sources as paradigm_sources;
 #[doc(hidden)]
 pub use annotate::{Fields, Split, space_entry};
 #[cfg(feature = "cli")]
-pub(crate) use annotate::{PART_GROUP, one_line, set_fields};
+pub(crate) use annotate::{PART_GROUP, SENTENCE_PIECE, one_line, set_fields};
 #[doc(hidden)]
 pub use guess::GuessCandidate;
 pub use own::Sample;
@@ -532,7 +532,8 @@ impl Dictionary {
     /// other accents (`perdío` is `perdido`, not `perdió`). A token that is none of these and
     /// splits as a finite form stressed on its last syllable with an enclitic without an accent is
     /// first of all that verb (`quedose`), with a capital letter a name first unless the enclitic is
-    /// `se`, `me` or `le` (`Vase`). A token that is none
+    /// `se`, `me` or `le` (`Vase`). A lowercase word without a period that the dictionary has only
+    /// with one is that abbreviation (`etc` is `etc.`). A token that is none
     /// of these gets the analyses of the rules:
     /// punctuation, a symbol, a number, an ordinal number in digits, a Roman numeral, a name with a
     /// capital letter, an address, an abbreviation. A lowercase word that is none of these is
@@ -543,7 +544,7 @@ impl Dictionary {
         // An acronym of the dictionary is one in capitals: `ONU`, but not `Sao` or `okey`
         if !word.contains('.') && word.chars().any(char::is_lowercase) {
             for analysis in &mut analyses {
-                if analysis.source == Source::Dictionary {
+                if analysis.source == Source::Dictionary && !analysis.word.contains('.') {
                     analysis.ud =
                         (self.plain.get(usize::from(analysis.ud)).copied()).unwrap_or(analysis.ud);
                 }
@@ -652,6 +653,16 @@ impl Dictionary {
             for analysis in &mut analyses {
                 analysis.prob /= total;
             }
+        }
+        // An abbreviation whose last period the segmenter took for the end of a sentence: `etc`
+        // is `etc.`
+        if analyses.is_empty()
+            && !word.ends_with('.')
+            && word.chars().all(|c| c.is_alphabetic() || c == '.')
+            && !upper
+            && (word.contains('.') || word.chars().count() >= 3)
+        {
+            analyses = self.found(&format!("{word}."));
         }
         // The accent of a participle without its `d` is no lost one: `perdío` is `perdido`, not
         // `perdió`, `marío` is `marido`, not `Mario`; a word of only the extra source is no
@@ -1046,6 +1057,8 @@ impl Dictionary {
                 for (at, list) in range.clone().zip(&analyses) {
                     let word = normal[at].as_ref();
                     let standard = match caps[number] {
+                        // An acronym of the dictionary keeps its capitals: `EL IVA`, `EL PIB`
+                        true if !word.contains('.') && self.abbreviation(list) => None,
                         true => lower_case_word(word, list, opening == Some(at)),
                         false => standard_word(word, list, opening == Some(at)),
                     };
@@ -1090,10 +1103,11 @@ impl Dictionary {
             .zip(parts)
             .zip(&caps)
         {
-            // In a sentence in capitals the capitals of a name are no sign of an acronym: `DON`
+            // In a sentence in capitals the capitals of a name are no sign of an acronym (`DON`),
+            // while an acronym of the dictionary stays one (`EL IVA`)
             if caps {
                 for (list, word) in sentence.iter_mut().zip(words.iter()) {
-                    if word.as_ref().contains('.') {
+                    if word.as_ref().contains('.') || self.abbreviation(list) {
                         continue;
                     }
                     for analysis in list.iter_mut().filter(|a| a.source == Source::Rule) {
@@ -1108,6 +1122,16 @@ impl Dictionary {
             }
         }
         Ok(result)
+    }
+
+    /// Whether the first analysis of the dictionary among `analyses` is an abbreviation
+    fn abbreviation(&self, analyses: &[Analysis]) -> bool {
+        (analyses
+            .iter()
+            .find(|analysis| analysis.source != Source::Rule))
+        .is_some_and(|analysis| {
+            (self.ud_tag(analysis.ud)).is_some_and(|tag| tag.feat("Abbr") == Some("Yes"))
+        })
     }
 
     /// Whether the dictionary has a context model for `analyze_sentence`
@@ -2368,13 +2392,17 @@ fn plain_tags(ud: &mut UdTags) -> Vec<u16> {
     })
 }
 
-/// Whether the words of a part of a sentence are in capitals: no lowercase letter, and at least two
-/// words of two letters or more (`EL MINISTRO HABLÓ`, not `ONU` or `A. B.`)
+/// Whether the words of a part of a sentence are in capitals: no lowercase letter that has a capital
+/// (`ª` and `º` have none: `LA 2ª GUERRA`), and at least two words of two letters or more (`EL
+/// MINISTRO HABLÓ`, not `ONU` or `A. B.`)
 fn in_capitals<S: AsRef<str>>(words: &[S]) -> bool {
     let mut long = 0;
     for word in words {
         let word = word.as_ref();
-        if word.chars().any(char::is_lowercase) {
+        if word
+            .chars()
+            .any(|c| c.is_lowercase() && c.to_uppercase().next() != Some(c))
+        {
             return false;
         }
         long += usize::from(word.chars().filter(|c| c.is_alphabetic()).nth(1).is_some());
@@ -2399,8 +2427,9 @@ fn lower_case_word(token: &str, analyses: &[Analysis], opening: bool) -> Option<
 }
 
 /// A query in the terms of the dictionary: invisible characters are dropped, a combining mark
-/// joins its letter, a hyphen of Unicode is the hyphen-minus and a ligature of a PDF its letters
-/// (`ﬁn` is `fin`). Tokens of a text keep them
+/// joins its letter (also the dotless `ı` that a PDF of LaTeX gives an accented `i`), a hyphen of
+/// Unicode is the hyphen-minus and a ligature of a PDF its letters (`ﬁn` is `fin`). Tokens of a
+/// text keep them
 fn normalized(word: &str) -> Cow<'_, str> {
     if word.is_ascii()
         || !word.chars().any(|c| {
@@ -2473,6 +2502,7 @@ fn combined(base: char, mark: char) -> Option<char> {
             ('a', 'á'),
             ('e', 'é'),
             ('i', 'í'),
+            ('ı', 'í'),
             ('o', 'ó'),
             ('u', 'ú'),
             ('A', 'Á'),
@@ -4061,6 +4091,8 @@ pub(crate) mod tests {
         // A ligature of a PDF
         assert_eq!(normalized("\u{FB01}n"), "fin");
         assert_eq!(normalized("a\u{FB03}cio\u{FB06}"), "afficiost");
+        // The dotless i with an acute of a PDF of LaTeX
+        assert_eq!(normalized("magn\u{131}\u{301}\u{FB01}co"), "magnífico");
         // A mark on a letter that does not take it
         assert!(dictionary.analyze("cas\u{301}a").is_empty());
         assert_eq!(normalized("casa"), Cow::Borrowed("casa"));

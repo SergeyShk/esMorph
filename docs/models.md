@@ -26,4 +26,4 @@ The frequency of an ending alone prefers what most words with it are; the model 
 
 ## License { #license }
 
-The weights of the context model are derived from UD Spanish AnCora (CC BY 4.0) and UD Spanish GSD (CC BY-SA 4.0), and those of the paradigm model from the dictionary (CC BY-SA 4.0); they are distributed with the dictionary under the [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) license.
+The weights of the context model are derived from UD Spanish AnCora (CC BY 4.0) and UD Spanish GSD (CC BY-SA 4.0), and those of the paradigm model from the dictionary (CC BY-SA 4.0) and the tags of its unknown words in the training parts of both treebanks; they are distributed with the dictionary under the [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) license.

@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use anyseg::{ConlluWriter, Document, Segmenter, Span, read_conllu};
 
-use crate::dictionary::{PART_GROUP, one_line, set_fields};
+use crate::dictionary::{PART_GROUP, SENTENCE_PIECE, one_line, set_fields};
+use crate::sentence_parts;
 use crate::{Analysis, Dictionary, Sample};
 
 const HELP: &str = "\
@@ -1235,11 +1236,26 @@ impl Writer<'_> {
                     .collect()
             })
             .collect();
-        let parts: Vec<(&[&str], bool)> = texts.iter().map(|texts| (&texts[..], true)).collect();
+        // A sentence by parts of SENTENCE_PIECE tokens, as the fields of the other formats
+        let mut parts: Vec<(&[&str], bool)> = Vec::new();
+        let mut counts = Vec::with_capacity(texts.len());
+        for texts in &texts {
+            let before = parts.len();
+            for range in sentence_parts(texts.len(), SENTENCE_PIECE) {
+                parts.push((&texts[range.clone()], range.start == 0));
+            }
+            counts.push(parts.len() - before);
+        }
+        // The model was checked when the dictionary was loaded
+        let mut pieces = (self.dictionary.analyze_sentence_parts(&parts))
+            .unwrap_or_default()
+            .into_iter();
+        let analyses = (counts.into_iter())
+            .map(|count| pieces.by_ref().take(count).flatten().collect())
+            .collect();
         Analyzed {
             start: sentences.start,
-            // The model was checked when the dictionary was loaded
-            analyses: (self.dictionary.analyze_sentence_parts(&parts)).unwrap_or_default(),
+            analyses,
         }
     }
 
@@ -1621,6 +1637,22 @@ mod tests {
         assert!(
             jsonl.contains("{\"word\": \"la\", \"analyses\": [{\"word\": \"la\", \"lemma\": \"él\", \"pos\": \"PRON\""),
             "{jsonl}"
+        );
+        // JSON Lines reads a long sentence by the parts of the other formats: `la` at the end of a
+        // part of 8,192 tokens is the same in both
+        let long = format!("{}la vio.", ", ".repeat(8191));
+        let tsv = output(&["-f", "tsv"], &long);
+        let tsv_la = (tsv.lines()).find(|line| line.starts_with("la\t")).unwrap();
+        let jsonl = output(&["-f", "jsonl"], &long);
+        let jsonl_la = &jsonl[jsonl.find("{\"word\": \"la\", \"analyses\"").unwrap()..];
+        let pos = tsv_la.split('\t').nth(2).unwrap();
+        assert!(
+            jsonl_la.contains(&format!("\"pos\": \"{pos}\"")),
+            "{tsv_la}"
+        );
+        assert!(
+            jsonl_la.find(&format!("\"pos\": \"{pos}\"")) < jsonl_la.find("\"prob\""),
+            "{tsv_la}"
         );
         let jsonl = output(&["-f", "jsonl"], "Dime.\n\nqzxw\n");
         let lines: Vec<&str> = jsonl.lines().collect();

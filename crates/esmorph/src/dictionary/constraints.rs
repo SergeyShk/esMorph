@@ -102,6 +102,8 @@ const FULL_MODALS: [&str; 2] = ["querer", "saber"];
 const CLAUSE_END: [&str; 8] = [".", ";", ":", "?", "!", "¿", "¡", "que"];
 /// How many tokens after a modal verb its infinitive may come: `¿puede un país pedir`
 const INFINITIVE_REACH: usize = 10;
+/// How many words before the comma of `que` the clause of `tan` reaches
+const CONSEQUENCE_REACH: usize = 8;
 /// The least probability the model gives a word of the dictionary in a sentence in capitals that
 /// takes the place of a name by its capitals
 const CAPITALS_SHARE: f64 = 0.05;
@@ -204,23 +206,43 @@ impl Dictionary {
         caps: bool,
     ) {
         let lower: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+        // Twice: a rule that looks ahead (`modal`, `clitic_case`) sees the words after it as the
+        // rules chose them, not as the model read them (`te habrá dicho`, `debo decir`)
+        for _ in 0..2 {
+            self.constrain_once(words, &lower, sentence, shares, start, caps);
+        }
+    }
+
+    /// One pass of `constrain` over the words of a sentence
+    fn constrain_once(
+        &self,
+        words: &[&str],
+        lower: &[String],
+        sentence: &mut [Vec<Analysis>],
+        shares: &[Vec<(String, f64)>],
+        start: bool,
+        caps: bool,
+    ) {
         for at in 0..sentence.len() {
             let chosen = self
-                .capitals_word(&sentence[at], caps)
-                .or_else(|| self.title(words, sentence, at))
+                .capitals_word(words[at], &sentence[at], caps)
+                .or_else(|| self.title(words, sentence, at, caps))
                 .or_else(|| clitic_homonym(&lower[at], &sentence[at]))
-                .or_else(|| self.article_clitic(&lower, sentence, at))
+                .or_else(|| self.article_clitic(lower, sentence, at))
                 .or_else(|| self.infinitive(sentence, at))
-                .or_else(|| self.participle(&lower, sentence, at))
-                .or_else(|| self.modal(&lower, sentence, at))
-                .or_else(|| self.clitic_case(&lower, sentence, at))
-                .or_else(|| self.locution_verb(&lower, sentence, at))
-                .or_else(|| self.ser_ir(&lower, sentence, at))
-                .or_else(|| self.verb_after(words, &lower, sentence, at))
+                .or_else(|| self.participle(lower, sentence, at))
+                .or_else(|| self.modal(lower, sentence, at))
+                .or_else(|| self.se_dative(lower, sentence, at))
+                .or_else(|| self.clitic_case(lower, sentence, at))
+                .or_else(|| self.locution_verb(lower, sentence, at))
+                .or_else(|| self.ser_ir(lower, sentence, at))
+                .or_else(|| self.consecutive_que(lower, sentence, at))
+                .or_else(|| self.basta(lower, sentence, at))
+                .or_else(|| self.verb_after(words, lower, sentence, at))
                 .or_else(|| self.opening_word(words, sentence, at, start))
                 .or_else(|| self.question_verb(words, sentence, at))
-                .or_else(|| self.imperative_of_usted(&lower, sentence, at))
-                .or_else(|| self.opening_clitic(words, &lower, sentence, at, start))
+                .or_else(|| self.imperative_of_usted(lower, sentence, at))
+                .or_else(|| self.opening_clitic(words, lower, sentence, at, start))
                 .or_else(|| self.name_without_accent(words, sentence, at, start));
             if let Some(index) = chosen {
                 promote(&mut sentence[at], index);
@@ -344,32 +366,44 @@ impl Dictionary {
 
     /// In a sentence in capitals a word the dictionary has is no name by its capitals: `EL
     /// MINISTRO` is `ministro`, while `MADRID` stays the name of the dictionary and an acronym
-    /// stays a name when the model gives the word of the dictionary less than CAPITALS_SHARE:
-    /// `LA OTAN` is no `otar`
-    fn capitals_word(&self, list: &[Analysis], caps: bool) -> Option<usize> {
+    /// stays a name when the model gives the word of the dictionary less than CAPITALS_SHARE: in
+    /// `LA ONU Y LA OTAN` `OTAN` is no `otar`
+    fn capitals_word(&self, word: &str, list: &[Analysis], caps: bool) -> Option<usize> {
         let top = list.first()?;
         if !caps || top.source != Source::Rule || self.pos(top) != "PROPN" {
             return None;
         }
         list.iter()
             .position(|analysis| analysis.source != Source::Rule)
-            .filter(|&at| list[at].prob >= CAPITALS_SHARE)
+            .filter(|&at| {
+                // ... and so does an acronym of the dictionary: `EL IVA`, not `SR.`
+                list[at].prob >= CAPITALS_SHARE
+                    && (word.contains('.') || !self.has(&list[at], "Abbr", "Yes"))
+            })
     }
 
     /// A capitalized abbreviation of the dictionary that the model reads as a name by its capital
     /// letter is the pronoun the dictionary has (`Ud.`, `Vd.`), and before a capitalized word the
     /// noun of a title of TITLES: `el Sr. García` and `el Sr. D. Adolfo` are `señor`, `la Dra.
     /// López` is `doctora`, `D.ª María` is `doña`, but `Cap. II` and `Ing. González` stay; an
-    /// abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is one after
-    /// another (`J. D. Salinger`)
-    fn title(&self, words: &[&str], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+    /// abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is one after an
+    /// initial (`J. D. Salinger`, but `el Excmo. Sr. Presidente`); in a sentence in capitals every
+    /// word counts as capitalized (`EL SR. GARCÍA`)
+    fn title(
+        &self,
+        words: &[&str],
+        sentence: &[Vec<Analysis>],
+        at: usize,
+        caps: bool,
+    ) -> Option<usize> {
+        let capital = |word: &str| caps || word.chars().next().is_some_and(char::is_uppercase);
         let list = &sentence[at];
         let top = list.first()?;
         let word = words[at];
         if top.source != Source::Rule
             || self.pos(top) != "PROPN"
             || !(word.contains('.') && rules::abbreviated(word))
-            || !word.chars().next().is_some_and(char::is_uppercase)
+            || !capital(word)
             || word.chars().filter(|c| c.is_alphabetic()).count() < 2
         {
             return None;
@@ -380,10 +414,13 @@ impl Dictionary {
         if let Some(pronoun) = list.iter().position(|analysis| known(analysis, "PRON")) {
             return Some(pronoun);
         }
-        let before_name = (words.get(at + 1).and_then(|next| next.chars().next()))
-            .is_some_and(char::is_uppercase);
-        let after_initial =
-            at > 0 && words[at - 1].ends_with('.') && self.top_pos(sentence, at - 1) == "PROPN";
+        let before_name = (words.get(at + 1)).is_some_and(|next| {
+            next.chars().next().is_some_and(char::is_alphabetic) && capital(next)
+        });
+        let after_initial = at > 0
+            && words[at - 1].ends_with('.')
+            && words[at - 1].chars().filter(|c| c.is_alphabetic()).count() == 1
+            && self.top_pos(sentence, at - 1) == "PROPN";
         if !before_name || after_initial {
             return None;
         }
@@ -517,6 +554,37 @@ impl Dictionary {
         })
     }
 
+    /// `se` before an accusative clitic of the third person stands for `le`, a dative: `se lo
+    /// di`, `se la explicó`, as the enclitic of `díselo`; reflexive as in the treebanks unless the
+    /// finite verb after the clitics is of the first or the second person (`se lo di`)
+    fn se_dative(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+        let list = &sentence[at];
+        if lower[at] != "se"
+            || self.pos(list.first()?) != "PRON"
+            || !(lower.get(at + 1)).is_some_and(|next| ARTICLE_CLITICS.contains(&next.as_str()))
+            || self.top_pos(sentence, at + 1) != "PRON"
+        {
+            return None;
+        }
+        let verb = (at + 1..sentence.len())
+            .find(|&next| !ARTICLE_CLITICS.contains(&lower[next].as_str()))
+            .and_then(|next| sentence[next].first());
+        let reflexive = !verb.is_some_and(|verb| {
+            matches!(self.pos(verb), "VERB" | "AUX")
+                && self.has(verb, "VerbForm", "Fin")
+                && (self.has(verb, "Person", "1") || self.has(verb, "Person", "2"))
+        });
+        let dative = |analysis: &Analysis| {
+            self.pos(analysis) == "PRON"
+                && self.has(analysis, "Case", "Dat")
+                && self.has(analysis, "Reflex", "Yes") == reflexive
+        };
+        if dative(&list[0]) {
+            return None;
+        }
+        list.iter().position(dative)
+    }
+
     /// The case of a clitic of the first or the second person after a verb in one token and
     /// whether it is reflexive, by the verb alone: a reflexive accusative with a finite verb it
     /// agrees with, a dative with a verb of DATIVE_VERBS (`dime`, `decirme`), an accusative with
@@ -631,6 +699,51 @@ impl Dictionary {
         sentence[at].iter().position(|analysis| {
             self.pos(analysis) == "VERB" && self.has(analysis, "VerbForm", "Inf")
         })
+    }
+
+    /// `que` after a comma is the conjunction of the consequence in a clause with `tan` and an
+    /// adjective or an adverb, or after `tanto` and a noun: `tan cierto es eso, que`, `con tanta
+    /// premura, que`, not `tan solo cinco países, que`
+    fn consecutive_que(
+        &self,
+        lower: &[String],
+        sentence: &[Vec<Analysis>],
+        at: usize,
+    ) -> Option<usize> {
+        if lower[at] != "que" || at < 3 || lower[at - 1] != "," {
+            return None;
+        }
+        let tan = (at.saturating_sub(CONSEQUENCE_REACH + 1)..at - 2)
+            .rev()
+            .take_while(|&before| lower[before].chars().any(char::is_alphanumeric))
+            .any(|before| {
+                lower[before] == "tan"
+                    && !matches!(lower[before + 1].as_str(), "solo" | "sólo")
+                    && matches!(self.top_pos(sentence, before + 1), "ADJ" | "ADV")
+            });
+        let tanto = matches!(
+            lower[at - 3].as_str(),
+            "tanto" | "tanta" | "tantos" | "tantas"
+        ) && self.top_pos(sentence, at - 2) == "NOUN";
+        if !(tan || tanto) || self.top_pos(sentence, at) == "SCONJ" {
+            return None;
+        }
+        sentence[at]
+            .iter()
+            .position(|analysis| self.pos(analysis) == "SCONJ")
+    }
+
+    /// `basta` alone in its sentence or with `ya` is the verb `bastar`: `¡Basta!`, `Basta ya.`
+    fn basta(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+        let alone = lower.iter().enumerate().all(|(other, word)| {
+            other == at || word == "ya" || !word.chars().any(char::is_alphanumeric)
+        });
+        if lower[at] != "basta" || !alone || self.top_pos(sentence, at) == "VERB" {
+            return None;
+        }
+        sentence[at]
+            .iter()
+            .position(|analysis| analysis.lemma == "bastar" && self.pos(analysis) == "VERB")
     }
 
     /// A form of `ser` and `ir` is `ir` after a reflexive clitic or with it as an enclitic but

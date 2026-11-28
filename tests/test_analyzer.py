@@ -500,11 +500,12 @@ def test_finite_forms_with_an_enclitic_without_an_accent(morph, word, lemma, wor
     assert not morph.is_known(word)
 
 
-def test_guessed_infinitive_in_ir_with_one_clitic(morph):
-    # One clitic gives an infinitive no accent, so that of `-aír`, `-eír`, `-oír` is its own; that
-    # of `-uír` is a wrong spelling of `-uir`
+def test_guessed_infinitive_in_air_eir_oir_with_clitics(morph):
+    # The accent of `-aír`, `-eír`, `-oír` is the infinitive's own, with any clitics; that of `-uír`
+    # is a wrong spelling of `-uir`
     rairse = morph.analyze("raírse")[0]
     assert (rairse.lemma, rairse.words) == ("raír", ("raír", "se"))
+    assert morph.analyze("raírselo")[0].lemma == "raír"
     assert morph.analyze("reincluírse")[0].lemma == "reincluir"
 
 
@@ -865,6 +866,10 @@ def test_abbreviations(morph):
     # In a sentence in capitals the capitals of a name are no sign of an acronym
     don = morph.analyze_sentence(["DON", "ARÍSTIDES", "BALAGUER", "."])[0][0]
     assert don.pos == "PROPN" and "Abbr" not in don.feats
+    # An abbreviation whose last period went to the end of the sentence
+    assert summary(morph, "etc")[0][:4] == ("etc.", "etc.", "ADV", {"Abbr": "Yes"})
+    for token in ["EE.UU", "a.C"]:
+        assert summary(morph, token) == [(token, token, "PROPN", {"Abbr": "Yes"}, "rule")], token
 
 
 def test_names_have_no_features(morph):
@@ -1106,10 +1111,15 @@ def test_analyze_sentence(morph):
         ("Puede que llueva .", 0, ("poder", "VERB")),
         ("¿ Cómo podrán los ciudadanos creer eso ?", 2, ("poder", "AUX")),
         ("Pero no puedo llevalos .", 2, ("poder", "AUX")),
+        # A rule that looks ahead sees the words after it as the rules chose them
+        ("Una cosa debo decir , y es que no .", 2, ("deber", "AUX")),
         # In a sentence in capitals a word of the dictionary is no name by its capitals
         ("EL MINISTRO HABLÓ CON EL PRESIDENTE .", 1, ("ministro", "NOUN")),
         ("LA ONU HABLÓ .", 1, ("ONU", "PROPN")),
         ("LA ONU Y LA OTAN .", 4, ("OTAN", "PROPN")),
+        ("JUPPÉ SUBIÓ EL IVA EN UN PUNTO .", 3, ("IVA", "PROPN")),
+        ("EL PIB CRECIÓ .", 1, ("PIB", "PROPN")),
+        ("LA 2ª GUERRA MUNDIAL TERMINA .", 4, ("terminar", "VERB")),
         # A title before a name is its noun with the full lemma, an initial stays a name
         ("El Sr. García habló .", 1, ("señor", "NOUN")),
         ("La Dra. López habló .", 1, ("doctora", "NOUN")),
@@ -1118,6 +1128,8 @@ def test_analyze_sentence(morph):
         ("Llegó D.ª María .", 1, ("doña", "NOUN")),
         ("El Sr. D. Adolfo llegó .", 1, ("señor", "NOUN")),
         ("Fr. Luis de León escribió .", 0, ("fray", "NOUN")),
+        ("El Excmo. Sr. Presidente llegó .", 2, ("señor", "NOUN")),
+        ("EL SR. GARCÍA LLEGÓ AYER .", 1, ("señor", "NOUN")),
         # ... but no abbreviation of a word that is no title
         ("Sugiere el Ing. Germán González .", 2, ("Ing.", "PROPN")),
         ("Ver Cap. II .", 1, ("Cap.", "PROPN")),
@@ -1129,6 +1141,12 @@ def test_analyze_sentence(morph):
         ("Hay partido hoy .", 1, ("partido", "NOUN")),
         ("Yo la amo .", 2, ("amar", "VERB")),
         ("Te lo juro y lo mato .", 5, ("matar", "VERB")),
+        # `que` of the consequence after `tan` and `tanto`, not after `tan solo`; `basta` alone
+        ("Tan cierto es eso , que ahí tienes la prueba .", 5, ("que", "SCONJ")),
+        ("Llegó con tanta premura , que nadie lo vio .", 5, ("que", "SCONJ")),
+        ("Marcha con tan sólo cinco países , que formarían una unión .", 7, ("que", "PRON")),
+        ("¡ Basta !", 1, ("bastar", "VERB")),
+        ("¡ Basta ya !", 1, ("bastar", "VERB")),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):
@@ -1151,12 +1169,29 @@ def test_constraints_of_the_context(morph, words, at, expected):
         ("Te quiero ayudar .", 0, "Acc"),
         ("Te vengo a buscar .", 0, "Acc"),
         ("Te quiero decir algo .", 0, "Dat"),
+        ("Te habrá dicho el coronel mi respuesta .", 0, "Dat"),
     ],
 )
 def test_case_of_clitics_by_the_verb(morph, words, at, case):
     analysis = morph.analyze_sentence(words.split())[at][0]
     assert analysis.feats.get("Case") == case
     assert "Reflex" not in analysis.feats
+
+
+def test_se_before_a_clitic_of_the_third_person_is_the_dative(morph):
+    # ... reflexive as in the treebanks, but not before a verb of the first or the second person
+    for words, reflex in [
+        ("Se lo di .", None),
+        ("Se lo expliqué ayer .", None),
+        ("Se lo dio su madre .", "Yes"),
+    ]:
+        feats = morph.analyze_sentence(words.split())[0][0].feats
+        assert (feats.get("Case"), feats.get("Reflex")) == ("Dat", reflex), words
+
+
+def test_acronym_of_the_dictionary_in_capitals_keeps_abbr(morph):
+    iva = morph.analyze_sentence(["JUPPÉ", "SUBIÓ", "EL", "IVA", "EN", "UN", "PUNTO", "."])[3][0]
+    assert (iva.pos, iva.feats) == ("PROPN", {"Abbr": "Yes"})
 
 
 def test_no_verb_after_la_of_a_noun_in_the_singular_or_lo_after_a_preposition(morph):
@@ -1507,6 +1542,12 @@ def test_dictionary_description(morph):
     # The paradigm model learned from the words of the dictionary of these snapshots
     assert info["paradigms"]["snapshots"] == info["snapshots"]
     assert info["paradigms"]["words"] > 300_000
+    # ... and the tags of the unknown words of the training parts of the treebanks
+    assert set(info["paradigms"]["treebanks"]) == {
+        "es_ancora-ud-train.conllu",
+        "es_gsd-ud-train.conllu",
+    }
+    assert all(len(digest) == 64 for digest in info["paradigms"]["treebanks"].values())
     assert info["license"] == "CC BY-SA 4.0"
     assert info["snapshot"].endswith(".jsonl.xz") and len(info["sha256"]) == 64
     # The English edition and the Spanish one
@@ -1529,7 +1570,7 @@ def test_dictionary_description_of_another_builder(morph, tmp_path):
         path.write_bytes(data[:12] + zlib.crc32(body).to_bytes(4, "little") + body)
         return Analyzer(path)
 
-    meta = b'{"source": 1, "license": ["a"], "sha256": "x", "snapshots": {"a": 1}, "counts": {"release": 2, "treebanks": {"a": 1}}, "context": [], "paradigms": {"words": true, "snapshots": {"a": 1}}}'
+    meta = b'{"source": 1, "license": ["a"], "sha256": "x", "snapshots": {"a": 1}, "counts": {"release": 2, "treebanks": {"a": 1}}, "context": [], "paradigms": {"words": true, "snapshots": {"a": 1}, "treebanks": {"a": 1}}}'
     info = described(meta).dictionary_info
     assert set(info) == {"sha256", "context", "paradigms", "word_forms", "checksum"}
     assert info["context"] == {} and info["paradigms"] == {}

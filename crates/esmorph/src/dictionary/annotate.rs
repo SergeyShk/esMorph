@@ -13,7 +13,7 @@ use crate::clitics;
 pub(crate) const PART_GROUP: usize = 16;
 /// The longest part of a sentence that `sentence_fields` gives the context model, a multiple of
 /// `SENTENCE_CHUNK`: the rules after the model see the whole part, as the Python module gives it
-const SENTENCE_PIECE: usize = 32 * SENTENCE_CHUNK;
+pub(crate) const SENTENCE_PIECE: usize = 32 * SENTENCE_CHUNK;
 
 /// Tokens of one word that take the words of their analysis, by their indices, and the words
 #[cfg(feature = "anyseg")]

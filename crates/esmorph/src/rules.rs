@@ -321,7 +321,17 @@ pub(crate) fn abbreviated(token: &str) -> bool {
         && (token.chars()).all(|c| c.is_alphabetic() || matches!(c, '.' | 'ª' | 'º'));
     let capitals = (2..=SHORT_CAPS).contains(&letters)
         && (token.chars()).all(|c| c.is_alphabetic() && c.is_uppercase());
-    dotted || capitals
+    dotted || capitals || inner_periods(token)
+}
+
+/// Whether a token is an abbreviation whose last period the segmenter took for the end of a
+/// sentence: short groups of letters between periods (`EE.UU`, `a.C`, `p.m`)
+pub(crate) fn inner_periods(token: &str) -> bool {
+    let mut groups = token.split('.');
+    token.contains('.')
+        && groups.all(|group| {
+            (1..=3).contains(&group.chars().count()) && group.chars().all(char::is_alphabetic)
+        })
 }
 
 /// Whether a lowercase token is an abbreviation: letters and periods, a period last (`fig.`, `p.ej.`)

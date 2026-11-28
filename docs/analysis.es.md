@@ -33,7 +33,7 @@ Un análisis es un objeto `Analysis` que devuelven los métodos `analyze` y `ana
 | `feats` | `dict[str, str]` | Rasgos de UD: `{"Gender": "Fem", "Number": "Plur"}`; un diccionario nuevo cada vez, cambiarlo no cambia el análisis |
 | `prob` | `float` | Parte del análisis entre los análisis de la palabra; la suma de todos es 1. En [`analyze_sentence`](analyzer.md#analyze_sentence) - la puntuación del modelo de contexto en la oración |
 | `words` | `tuple[str, ...]` | Palabras del token: un verbo y sus clíticos, las palabras de una contracción (`del`, `al`, la antigua `desta`), un número y su signo o unidad (`60%`), una unidad y su número (`km.24`) o la propia palabra; el análisis describe la primera |
-| `source` | `str` | De dónde viene el análisis: `"dictionary"` - la forma está en el diccionario, `"clitics"` - un verbo del diccionario con [clíticos](#clitics), `"rule"` - un [análisis por regla](#rules), `"guess"` - un [análisis estimado](#guess) de una palabra desconocida |
+| `source` | `str` | De dónde viene el análisis: `"dictionary"` - la forma está en el diccionario, `"clitics"` - un verbo del diccionario con [clíticos](#clitics), `"rule"` - un [análisis por regla](#rules), `"guess"` - un [análisis adivinado](#guess) de una palabra desconocida |
 | `diminutive_of` | `str \| None` | La palabra de la que el lema es un [diminutivo](#diminutives): `casa` para `casitas`; `None` para las demás palabras |
 
 ## Categorías y rasgos { #ud }
@@ -158,7 +158,7 @@ Un token que el diccionario no tiene recibe los análisis de unas reglas, con `s
 - un enlace, un correo, una etiqueta o una mención en minúsculas es `SYM`: `www.aeat.es`, `#hola`;
 - una abreviatura con punto en minúsculas que el diccionario no tiene es un sustantivo con ella misma como lema (`fig.`), y lo mismo una letra minúscula (`b`).
 
-Una abreviatura con punto en minúsculas que el diccionario tiene sin el punto recibe los sustantivos y los símbolos de esa palabra, con `source` igual a `"dictionary"`: `kg.` es `kg`. Una unidad con su punto y un número en un solo token son dos palabras con estos análisis: `km.24` es `km` con las palabras `km.` y `24`, y solo cuentan sus sustantivos y símbolos (`m.36` no es un adjetivo). Una palabra del diccionario de otra categoría con un punto no recibe análisis: `come.` es un verbo con el punto de una oración.
+Una abreviatura con punto en minúsculas que el diccionario tiene sin el punto recibe los sustantivos y los símbolos de esa palabra, con `source` igual a `"dictionary"`: `kg.` es `kg`. Una palabra en minúsculas sin punto que el diccionario solo tiene con punto es esa abreviatura, con el punto en `word`: `etc` es `etc.`. Una unidad con su punto y un número en un solo token son dos palabras con estos análisis: `km.24` es `km` con las palabras `km.` y `24`, y solo cuentan sus sustantivos y símbolos (`m.36` no es un adjetivo). Una palabra del diccionario de otra categoría con un punto no recibe análisis: `come.` es un verbo con el punto de una oración.
 
 Una palabra con mayúscula que el diccionario conoce también puede ser un nombre, con su parte. Una inicial (`D.`) y una palabra sin tildes que el diccionario solo tiene con ellas (`Angel`, `Perez`) suelen ser nombres, así que su nombre va primero, mientras que otra palabra con mayúscula es un nombre con menos frecuencia (`Estados`, `Comisión`), así que su nombre suele ir después de los análisis del diccionario. De las palabras en mayúsculas, una palabra de hasta cuatro letras suele ser una sigla (`ETA`, `PP`), así que su nombre suele ir primero, mientras que una palabra más larga y una palabra funcional - una preposición, un determinante, un pronombre, una conjunción, un auxiliar - suelen ser palabras de un titular (`CAMIONES`, `EL`), así que su nombre suele ir después de los análisis del diccionario. Un número romano que el diccionario conoce como palabra, como `VI`, `XI` o `X`, es ante todo un numeral. Un token con mayúscula que se divide en un verbo con clíticos también puede ser un nombre: un imperativo sin tilde suele serlo (`Mandela` es ante todo `PROPN`), y también una forma personal sin tilde (`Vila`) salvo una con `se`, `me` o `le` (`Vase`, `Quedose`), mientras que un infinitivo, un gerundio, un imperativo con tilde y una forma personal con tilde suelen ser verbos (`Hacerlo`, `Déjame`, `Levantóse`). Una palabra en minúsculas rara vez es un nombre: `miró` es ante todo `mirar`, `Miró` es un nombre. Un análisis de una regla no tiene otras formas: `forms()` da el propio análisis. `is_known` solo indica las palabras del diccionario.
 
@@ -178,14 +178,14 @@ Una palabra con mayúscula que el diccionario conoce también puede ser un nombr
 
 ## Palabras desconocidas { #guess }
 
-Una palabra en minúsculas que ni el diccionario ni las reglas conocen recibe análisis estimados, con `source` igual a `"guess"`:
+Una palabra en minúsculas que ni el diccionario ni las reglas conocen recibe análisis adivinados, con `source` igual a `"guess"`:
 
 - una palabra con guion se analiza por su última parte de una clase abierta o un numeral: `palestino-israelíes` es una forma de `palestino-israelí`;
 - una palabra con un prefijo conocido se analiza por la palabra del diccionario sin él, de cuatro letras al menos tras un prefijo de tres: `supergallos` es una forma de `supergallo`, `sobreandan` de `sobreandar`;
-- un verbo con clíticos se analiza por su gerundio estimado, o por su infinitivo estimado ante `se` o un clítico de tercera persona: `autogenerarse` es `autogenerar` + `se`;
+- un verbo con clíticos se analiza por su gerundio adivinado, o por su infinitivo adivinado ante `se` o un clítico de tercera persona: `autogenerarse` es `autogenerar` + `se`;
 - cualquier otra palabra se analiza por las formas y la flexión de las palabras del diccionario con las mismas terminaciones de hasta cinco letras, entre las que elige un modelo que lee las letras de la palabra: aprendió de las palabras del diccionario cómo termina una palabra de cada categoría y flexión, y prefiere los rasgos que los treebanks tienen con más frecuencia; una palabra en `-ísimo` es un adjetivo de `Degree=Abs`: `esbeltísima` es una forma de `esbeltísimo`.
 
-Una palabra estimada tiene sus formas, también estimadas: `forms()` e `inflect()` funcionan como con una palabra del diccionario. `is_known` sigue siendo falso para ella.
+Una palabra adivinada tiene sus formas, también adivinadas: `forms()` e `inflect()` funcionan como con una palabra del diccionario. `is_known` sigue siendo falso para ella.
 
 === "Código"
 

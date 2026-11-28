@@ -20,6 +20,7 @@ class ParadigmsInfo(TypedDict, total=False):
     """Data of the training of the paradigm model of a dictionary"""
 
     snapshots: dict[str, str]
+    treebanks: dict[str, str]
     words: int
 
 
