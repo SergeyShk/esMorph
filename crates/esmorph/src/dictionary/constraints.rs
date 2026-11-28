@@ -206,26 +206,43 @@ impl Dictionary {
         caps: bool,
     ) {
         let lower: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+        // Twice: a rule that looks ahead (`modal`, `clitic_case`) sees the words after it as the
+        // rules chose them, not as the model read them (`te habrá dicho`, `debo decir`)
+        for _ in 0..2 {
+            self.constrain_once(words, &lower, sentence, shares, start, caps);
+        }
+    }
+
+    /// One pass of `constrain` over the words of a sentence
+    fn constrain_once(
+        &self,
+        words: &[&str],
+        lower: &[String],
+        sentence: &mut [Vec<Analysis>],
+        shares: &[Vec<(String, f64)>],
+        start: bool,
+        caps: bool,
+    ) {
         for at in 0..sentence.len() {
             let chosen = self
                 .capitals_word(words[at], &sentence[at], caps)
                 .or_else(|| self.title(words, sentence, at, caps))
                 .or_else(|| clitic_homonym(&lower[at], &sentence[at]))
-                .or_else(|| self.article_clitic(&lower, sentence, at))
+                .or_else(|| self.article_clitic(lower, sentence, at))
                 .or_else(|| self.infinitive(sentence, at))
-                .or_else(|| self.participle(&lower, sentence, at))
-                .or_else(|| self.modal(&lower, sentence, at))
-                .or_else(|| self.se_dative(&lower, sentence, at))
-                .or_else(|| self.clitic_case(&lower, sentence, at))
-                .or_else(|| self.locution_verb(&lower, sentence, at))
-                .or_else(|| self.ser_ir(&lower, sentence, at))
-                .or_else(|| self.consecutive_que(&lower, sentence, at))
-                .or_else(|| self.basta(&lower, sentence, at))
-                .or_else(|| self.verb_after(words, &lower, sentence, at))
+                .or_else(|| self.participle(lower, sentence, at))
+                .or_else(|| self.modal(lower, sentence, at))
+                .or_else(|| self.se_dative(lower, sentence, at))
+                .or_else(|| self.clitic_case(lower, sentence, at))
+                .or_else(|| self.locution_verb(lower, sentence, at))
+                .or_else(|| self.ser_ir(lower, sentence, at))
+                .or_else(|| self.consecutive_que(lower, sentence, at))
+                .or_else(|| self.basta(lower, sentence, at))
+                .or_else(|| self.verb_after(words, lower, sentence, at))
                 .or_else(|| self.opening_word(words, sentence, at, start))
                 .or_else(|| self.question_verb(words, sentence, at))
-                .or_else(|| self.imperative_of_usted(&lower, sentence, at))
-                .or_else(|| self.opening_clitic(words, &lower, sentence, at, start))
+                .or_else(|| self.imperative_of_usted(lower, sentence, at))
+                .or_else(|| self.opening_clitic(words, lower, sentence, at, start))
                 .or_else(|| self.name_without_accent(words, sentence, at, start));
             if let Some(index) = chosen {
                 promote(&mut sentence[at], index);

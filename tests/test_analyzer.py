@@ -1111,6 +1111,8 @@ def test_analyze_sentence(morph):
         ("Puede que llueva .", 0, ("poder", "VERB")),
         ("¿ Cómo podrán los ciudadanos creer eso ?", 2, ("poder", "AUX")),
         ("Pero no puedo llevalos .", 2, ("poder", "AUX")),
+        # A rule that looks ahead sees the words after it as the rules chose them
+        ("Una cosa debo decir , y es que no .", 2, ("deber", "AUX")),
         # In a sentence in capitals a word of the dictionary is no name by its capitals
         ("EL MINISTRO HABLÓ CON EL PRESIDENTE .", 1, ("ministro", "NOUN")),
         ("LA ONU HABLÓ .", 1, ("ONU", "PROPN")),
@@ -1167,6 +1169,7 @@ def test_constraints_of_the_context(morph, words, at, expected):
         ("Te quiero ayudar .", 0, "Acc"),
         ("Te vengo a buscar .", 0, "Acc"),
         ("Te quiero decir algo .", 0, "Dat"),
+        ("Te habrá dicho el coronel mi respuesta .", 0, "Dat"),
     ],
 )
 def test_case_of_clitics_by_the_verb(morph, words, at, case):

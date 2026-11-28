@@ -42,7 +42,7 @@ pub(crate) use paradigm::sources as paradigm_sources;
 #[doc(hidden)]
 pub use annotate::{Fields, Split, space_entry};
 #[cfg(feature = "cli")]
-pub(crate) use annotate::{PART_GROUP, one_line, set_fields};
+pub(crate) use annotate::{PART_GROUP, SENTENCE_PIECE, one_line, set_fields};
 #[doc(hidden)]
 pub use guess::GuessCandidate;
 pub use own::Sample;
