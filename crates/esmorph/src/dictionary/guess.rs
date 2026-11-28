@@ -128,9 +128,13 @@ impl Dictionary {
         for split in clitics::splits(word) {
             let infinitive = !matches!(split.clitics[0], "os" | "te" | "me" | "nos");
             let mut hosts = clitics::hosts(split.host, split.clitics[0]);
-            // One clitic gives an infinitive no accent, so that of `-ír` is its own: `raírse` is
-            // `raír`, while `partírselo` is `partir`
-            if split.clitics.len() == 1 && split.host.ends_with("ír") {
+            // One clitic gives an infinitive no accent, so that of `-aír`, `-eír`, `-oír` is its
+            // own: `raírse` is `raír`, while `partírselo` and `reincluírse` are `partir`, `reincluir`
+            if split.clitics.len() == 1
+                && ["aír", "eír", "oír"]
+                    .iter()
+                    .any(|end| split.host.ends_with(end))
+            {
                 hosts.sort_by_key(|host| host.as_str() != split.host);
             }
             for host in hosts {

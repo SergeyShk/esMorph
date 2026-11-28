@@ -298,7 +298,9 @@ def first_right(f: dict[str, np.ndarray], scores: np.ndarray) -> tuple[float, fl
     return float(exact) / total, float(loose) / total
 
 
-def unknown_tags(morph: esmorph.Analyzer, treebanks: Path, ud_tags: list) -> np.ndarray:
+def unknown_tags(
+    morph: esmorph.Analyzer, treebanks: Path, ud_tags: list
+) -> tuple[np.ndarray, int, dict[str, str]]:
     """
     How often the lowercase words of the training parts of the treebanks that the dictionary has not
     have every UD tag of the dictionary, plus one
@@ -309,11 +311,17 @@ def unknown_tags(morph: esmorph.Analyzer, treebanks: Path, ud_tags: list) -> np.
         ud_tags (list): The UD tags of the dictionary, part of speech and features
 
     Returns:
-        np.ndarray: The numbers by tag
+        tuple[np.ndarray, int, dict[str, str]]: The numbers by tag, the number of the words with a
+            tag of the dictionary and the SHA-256 of the files
     """
+    paths = sorted(treebanks.glob("*-train.conllu"))
+    if not paths:
+        raise SystemExit(f"no training parts of the treebanks (*-train.conllu) in {treebanks}")
     numbers = {(pos, tuple(feats)): number for number, (pos, feats) in enumerate(ud_tags)}
     counts = np.ones(len(ud_tags), dtype=np.float64)
-    for path in sorted(treebanks.glob("*-train.conllu")):
+    digests = {}
+    for path in paths:
+        digests[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
         with path.open(encoding="utf-8") as lines:
             for line in lines:
                 cols = line.rstrip("\n").split("\t")
@@ -329,7 +337,7 @@ def unknown_tags(morph: esmorph.Analyzer, treebanks: Path, ud_tags: list) -> np.
                 number = numbers.get((cols[3], tuple(tuple(f) for f in feats)))
                 if number is not None:
                     counts[number] += 1
-    return counts
+    return counts, int(counts.sum()) - len(counts), digests
 
 
 def weigh(f: dict[str, np.ndarray], dev: dict[str, np.ndarray], text: np.ndarray, power: float):
@@ -543,12 +551,12 @@ def main() -> None:
     tags = [[key_numbers[key] for key in tag_keys(pos, feats)] for pos, feats in ud_tags]
     width = max(map(len, tags))
     tag_table = torch.tensor([row + [0] * (width - len(row)) for row in tags])
-    unknown = unknown_tags(morph, args.treebanks, ud_tags)
+    unknown, n_unknown, treebank_digests = unknown_tags(morph, args.treebanks, ud_tags)
     weigh(f, dev, unknown, args.prior)
     print(
         f"data: {examples_in(f)} examples ({len(f['ud'])} candidates), development "
         f"{examples_in(dev)}, {len(chars)} letters, {len(suffixes)} suffixes, {len(keys)} keys of "
-        f"tags, {int(unknown.sum() - len(unknown))} unknown words of the treebanks, "
+        f"tags, {n_unknown} unknown words of the treebanks, "
         f"{time.time() - started:.0f} s; without the model: development "
         + percents(baseline(dev)),
         flush=True,
@@ -609,7 +617,8 @@ def main() -> None:
         "epochs": args.epochs,
         "epoch": best_epoch,
         "prior": args.prior,
-        "unknown words": int(unknown.sum() - len(unknown)),
+        "unknown words": n_unknown,
+        "treebanks": treebank_digests,
         "dev": {"float": list(best_scores), "int8": list(int8_scores)},
         "license": "CC BY-SA 4.0",
     }

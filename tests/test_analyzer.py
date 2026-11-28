@@ -501,9 +501,11 @@ def test_finite_forms_with_an_enclitic_without_an_accent(morph, word, lemma, wor
 
 
 def test_guessed_infinitive_in_ir_with_one_clitic(morph):
-    # One clitic gives an infinitive no accent, so that of `-ír` is its own
+    # One clitic gives an infinitive no accent, so that of `-aír`, `-eír`, `-oír` is its own; that
+    # of `-uír` is a wrong spelling of `-uir`
     rairse = morph.analyze("raírse")[0]
     assert (rairse.lemma, rairse.words) == ("raír", ("raír", "se"))
+    assert morph.analyze("reincluírse")[0].lemma == "reincluir"
 
 
 def test_what_takes_no_enclitic_without_an_accent(morph):
