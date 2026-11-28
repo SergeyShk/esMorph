@@ -1201,9 +1201,9 @@ def abbreviated(form: str) -> bool:
 
 
 def acronyms(entries: Iterable[dict]) -> set[tuple[str, str]]:
-    """Lexemes of the entries in capitals, acronyms and initialisms (`DNI`, `ONU`): the lemma in lower
-    case, as the table has it, and the part of speech; one whose lower case is an entry of its own
-    is left out, as the table leaves it out (`PASO` of `paso`)"""
+    """Entries in capitals, acronyms and initialisms (`DNI`, `ONU`): the word in lower case, as the
+    table has it, and the part of speech; one whose lower case is an entry of its own is left out,
+    as the table leaves it out (`PASO` of `paso`)"""
     words, capitals = set(), set()
     for entry in entries:
         word, pos = entry["word"], PARTS_OF_SPEECH.get(entry["pos"])
@@ -1215,9 +1215,11 @@ def acronyms(entries: Iterable[dict]) -> set[tuple[str, str]]:
 
 
 def with_abbreviation(row: conventions.Row, acronym: set[tuple[str, str]]) -> conventions.Row:
-    """A row of an abbreviation with `Abbr=Yes` among its features, in the order of CoNLL-U"""
+    """A row of an abbreviation with `Abbr=Yes` among its features, in the order of CoNLL-U: a form
+    with a period or the form of an acronym itself, not the other spellings of its lexeme (`okey` of
+    `ok`)"""
     lemma, pos, form, feats = row
-    if not (abbreviated(form) or (lemma, pos) in acronym):
+    if not (abbreviated(form) or (form, pos) in acronym):
         return row
     pairs = [] if feats == "_" else feats.split("|")
     pairs = sorted({*pairs, "Abbr=Yes"}, key=str.lower)

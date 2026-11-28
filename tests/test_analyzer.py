@@ -850,9 +850,13 @@ def test_abbreviations(morph):
     for word in ["Sr.", "etc.", "EE.UU.", "ONU", "pág.", "fig.", "DNI"]:
         assert morph.analyze(word)[0].feats.get("Abbr") == "Yes", word
     assert all(a.feats.get("Abbr") == "Yes" for a in morph.analyze("Sr."))
-    # Other words and guessed ones have none, though the guess follows an acronym
-    for word in ["casa", "Madrid", "XXI", "zumbeábamos", "cognac"]:
+    # Other words and guessed ones have none, though the guess follows an acronym, and an acronym
+    # of the dictionary is one in capitals only
+    for word in ["casa", "Madrid", "XXI", "zumbeábamos", "cognac", "Sao", "onu", "okey"]:
         assert all("Abbr" not in a.feats for a in morph.analyze(word)), word
+    # In a sentence in capitals the capitals of a name are no sign of an acronym
+    don = morph.analyze_sentence(["DON", "ARÍSTIDES", "BALAGUER", "."])[0][0]
+    assert don.pos == "PROPN" and "Abbr" not in don.feats
 
 
 def test_names_have_no_features(morph):
@@ -1103,6 +1107,11 @@ def test_analyze_sentence(morph):
         ("La Dra. López habló .", 1, ("doctora", "NOUN")),
         ("¿ Cómo está Ud. ?", 3, ("tú", "PRON")),
         ("Habló con P. Pérez .", 2, ("P.", "PROPN")),
+        ("Llegó D.ª María .", 1, ("doña", "NOUN")),
+        ("Fr. Luis de León escribió .", 0, ("fray", "NOUN")),
+        # ... but no abbreviation of a word that is no title, nor one before a Roman numeral
+        ("Sugiere el Ing. Germán González .", 2, ("Ing.", "PROPN")),
+        ("Ver Cap. II .", 1, ("Cap.", "PROPN")),
         ("J. D. Salinger escribió .", 1, ("D.", "PROPN")),
     ],
 )
