@@ -1672,40 +1672,38 @@ def test_first_calls_from_threads(morph):
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
-def test_fork_while_building_the_models(morph, tmp_path):
-    # A process forked while another thread builds the models builds them itself: two files of
-    # the dictionary in turn, so every analyzer builds them again
-    import shutil
+def test_fork_while_building_the_models(morph):
+    # A process forked while another thread builds the models of an analyzer builds them itself
+    # with that analyzer: a busy cell would leave it waiting for a thread it has not
     import signal
 
-    paths = [tmp_path / f"{name}.dict" for name in "ab"]
-    for path in paths:
-        shutil.copy(morph.path, path)
     stop = threading.Event()
+    ready = threading.Event()
+    shared = []
 
     def build():
-        number = 0
         while not stop.is_set():
-            analyzer = Analyzer(paths[number % 2])
+            analyzer = Analyzer(morph.path)
+            shared[:] = [analyzer]
+            ready.set()
             analyzer.analyze_sentence(["Yo", "canto"])
             analyzer.analyze("zumbeábamos")
-            number += 1
 
     thread = threading.Thread(target=build)
     thread.start()
+    ready.wait()
     try:
-        for _ in range(5):
+        for _ in range(20):
             time.sleep(0.013)
             pid = os.fork()
             if pid == 0:
-                analyzers = [Analyzer(path) for path in paths]
-                ok = all(
+                analyzer = shared[0]
+                ok = (
                     len(analyzer.analyze_sentence(["Yo", "canto"])) == 2
                     and analyzer.analyze("zumbeábamos")[0].lemma == "zumbear"
-                    for analyzer in analyzers
                 )
                 os._exit(0 if ok else 1)
-            deadline = time.monotonic() + 60
+            deadline = time.monotonic() + 30
             while (status := os.waitpid(pid, os.WNOHANG))[0] == 0:
                 if time.monotonic() > deadline:
                     os.kill(pid, signal.SIGKILL)
