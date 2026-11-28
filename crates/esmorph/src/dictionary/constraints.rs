@@ -186,6 +186,7 @@ impl Dictionary {
                 .or_else(|| clitic_homonym(&lower[at], &sentence[at]))
                 .or_else(|| self.article_clitic(&lower, sentence, at))
                 .or_else(|| self.infinitive(sentence, at))
+                .or_else(|| self.participle(&lower, sentence, at))
                 .or_else(|| self.modal(&lower, sentence, at))
                 .or_else(|| self.clitic_case(&lower, sentence, at))
                 .or_else(|| self.locution_verb(&lower, sentence, at))
@@ -284,7 +285,9 @@ impl Dictionary {
                     .all(|analysis| self.has(analysis, "Mood", "Imp"))
         });
         let verb = (self.top_verb_form(sentence, at + 1, "Fin") && !imperative)
-            || (matches!(form, "la" | "lo") && self.plural_verb(sentence, at + 1));
+            || (matches!(form, "la" | "lo")
+                && (self.plural_verb(sentence, at + 1)
+                    || self.no_article_noun(form, sentence, at + 1)));
         if !ARTICLE_CLITICS.contains(&form)
             || self.pos(list.first()?) != "DET"
             || !verb
@@ -546,6 +549,44 @@ impl Dictionary {
             || self.top_verb_form(sentence, next, "Inf")
     }
 
+    /// A word right after a form of `haber` but `hay` that the model reads as a noun or an
+    /// adjective is the participle of a compound tense, masculine and singular, when the dictionary
+    /// has one, and `haber` before such a participle is the auxiliary: `habrá costado`, `hubiera
+    /// estado`, `me has convencido`, not `hay partido` or `habían partidos`
+    fn participle(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+        let compound = |participle: usize| {
+            let haber = participle
+                .checked_sub(1)
+                .and_then(|before| sentence[before].first());
+            haber.is_some_and(|haber| haber.lemma == "haber") && lower[participle - 1] != "hay"
+        };
+        let masculine_singular = |analysis: &Analysis| {
+            self.pos(analysis) == "VERB"
+                && self.has(analysis, "VerbForm", "Part")
+                && !self.has(analysis, "Gender", "Fem")
+                && !self.has(analysis, "Number", "Plur")
+        };
+        let list = &sentence[at];
+        let top = list.first()?;
+        if compound(at) && matches!(self.pos(top), "NOUN" | "ADJ") {
+            return list.iter().position(masculine_singular);
+        }
+        let next = sentence.get(at + 1)?;
+        if top.lemma == "haber"
+            && self.pos(top) == "VERB"
+            && compound(at + 1)
+            && (next.first()).is_some_and(|next| {
+                masculine_singular(next) || matches!(self.pos(next), "NOUN" | "ADJ")
+            })
+            && next.iter().any(masculine_singular)
+        {
+            return list
+                .iter()
+                .position(|analysis| analysis.lemma == "haber" && self.pos(analysis) == "AUX");
+        }
+        None
+    }
+
     /// `pesar` of `a pesar de` is the infinitive, as in the treebanks; the model, trained without
     /// these tokens, keeps the noun elsewhere (`con profundo pesar`)
     fn locution_verb(
@@ -569,7 +610,8 @@ impl Dictionary {
     /// A form of `ser` and `ir` is `ir` after a reflexive clitic or with it as an enclitic but
     /// before a predicate (`se fue`, `me fui de casa`, `fuime`, not `me fue muy útil`), before `a`
     /// and its goal (`fue a casa`, `fueron a ver`, not `fue a partir de`, `fue al principio`, `fue
-    /// a las cinco`) and before a gerund (`fue cayendo`)
+    /// a las cinco`), before a gerund (`fue cayendo`) and before `y` and a finite verb (`fue y
+    /// tomó`)
     fn ser_ir(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
         let list = &sentence[at];
         let top = list.first()?;
@@ -620,6 +662,10 @@ impl Dictionary {
             && !(next == "al" && self.top_verb_form(sentence, at + 2, "Inf"))
             && (next == "al" || GOAL.contains(&self.top_pos(sentence, at + 2)));
         let gerund = self.top_verb_form(sentence, at + 1, "Ger");
+        // ... and before `y` and a finite verb that is no `ser`: `fue y tomó`, not `fue y será`
+        let and_verb = next == "y"
+            && self.top_pos(sentence, at + 2) == "VERB"
+            && self.top_verb_form(sentence, at + 2, "Fin");
         // The adverb `fuera` after a verb, a preposition or an adverb has no goal: `echó fuera a`
         let adverb = self.pos(top) == "ADV"
             && at > 0
@@ -627,10 +673,32 @@ impl Dictionary {
                 self.top_pos(sentence, at - 1),
                 "VERB" | "AUX" | "ADP" | "ADV"
             );
-        if !(after_clitic || ((goal || gerund) && !adverb)) {
+        if !(after_clitic || ((goal || gerund || and_verb) && !adverb)) {
             return None;
         }
         list.iter().position(|analysis| analysis.lemma == "ir")
+    }
+
+    /// Whether the model reads a word after `la` or `lo` as a noun that the article cannot take and
+    /// that may be a finite verb: no noun follows `lo` (`lo mato`), which goes before an adjective
+    /// (`lo presente`), and `la` takes no masculine noun (`yo la amo`)
+    fn no_article_noun(&self, article: &str, sentence: &[Vec<Analysis>], at: usize) -> bool {
+        let Some(list) = sentence.get(at) else {
+            return false;
+        };
+        let noun = |analysis: &Analysis| self.pos(analysis) == "NOUN";
+        let fits = match article {
+            "lo" => !list.iter().any(|analysis| self.pos(analysis) == "ADJ"),
+            "la" => !(list.iter())
+                .any(|analysis| noun(analysis) && !self.has(analysis, "Gender", "Masc")),
+            _ => false,
+        };
+        (list.first()).is_some_and(noun)
+            && fits
+            && list.iter().any(|analysis| {
+                matches!(self.pos(analysis), "VERB" | "AUX")
+                    && self.has(analysis, "VerbForm", "Fin")
+            })
     }
 
     /// Whether the model reads a word as a plural noun that may be a finite verb and is no noun in
@@ -677,7 +745,8 @@ impl Dictionary {
         let object = matches!(lower[before].as_str(), "la" | "lo" | "le" | "les")
             && self.top_pos(sentence, before) == "PRON"
             && !(before > 0 && self.top_pos(sentence, before - 1) == "ADP")
-            && self.plural_verb(sentence, at);
+            && (self.plural_verb(sentence, at)
+                || self.no_article_noun(&lower[before], sentence, at));
         let top = list.first()?;
         let read = self.pos(top);
         // A capitalized name inside a sentence after `no` stays: `ganó Madrid y no Lima`
