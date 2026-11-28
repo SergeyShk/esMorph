@@ -102,6 +102,9 @@ const FULL_MODALS: [&str; 2] = ["querer", "saber"];
 const CLAUSE_END: [&str; 8] = [".", ";", ":", "?", "!", "¿", "¡", "que"];
 /// How many tokens after a modal verb its infinitive may come: `¿puede un país pedir`
 const INFINITIVE_REACH: usize = 10;
+/// The least probability the model gives a word of the dictionary in a sentence in capitals that
+/// takes the place of a name by its capitals
+const CAPITALS_SHARE: f64 = 0.05;
 /// Clitics of the first and the second person, accusative or dative by the verb
 const PERSONAL_CLITICS: [(&str, &str, &str); 4] = [
     ("me", "1", "Sing"),
@@ -311,7 +314,9 @@ impl Dictionary {
     }
 
     /// In a sentence in capitals a word the dictionary has is no name by its capitals: `EL
-    /// MINISTRO` is `ministro`, while `MADRID` stays the name of the dictionary
+    /// MINISTRO` is `ministro`, while `MADRID` stays the name of the dictionary and an acronym
+    /// stays a name when the model gives the word of the dictionary less than CAPITALS_SHARE:
+    /// `LA OTAN` is no `otar`
     fn capitals_word(&self, list: &[Analysis], caps: bool) -> Option<usize> {
         let top = list.first()?;
         if !caps || top.source != Source::Rule || self.pos(top) != "PROPN" {
@@ -319,6 +324,7 @@ impl Dictionary {
         }
         list.iter()
             .position(|analysis| analysis.source != Source::Rule)
+            .filter(|&at| list[at].prob >= CAPITALS_SHARE)
     }
 
     /// A verb of MODALS is an auxiliary when an infinitive follows it and a full verb otherwise,
@@ -350,8 +356,11 @@ impl Dictionary {
 
     /// Whether an infinitive follows a word in its clause, past adverbs, clitics, a subject and
     /// `de`: `puede, además, autogenerarse`, `¿cómo podrán los ciudadanos creer`; a finite verb or
-    /// the end of the clause comes first otherwise
+    /// the end of the clause comes first otherwise. An imperative right after the word, past
+    /// clitics, is an infinitive that lost its `-r`, as no imperative follows a modal verb: `no
+    /// puedo llevalos`
     fn infinitive_ahead(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> bool {
+        let mut right_after = true;
         for next in (at + 1..sentence.len()).take(INFINITIVE_REACH) {
             if CLAUSE_END.contains(&lower[next].as_str()) {
                 return false;
@@ -360,8 +369,10 @@ impl Dictionary {
                 return true;
             }
             if self.top_verb_form(sentence, next, "Fin") {
-                return false;
+                return right_after
+                    && (sentence[next].first()).is_some_and(|top| self.has(top, "Mood", "Imp"));
             }
+            right_after &= clitics::is_clitic(&lower[next]);
         }
         false
     }
@@ -401,13 +412,29 @@ impl Dictionary {
         if self.has(top, "Reflex", "Yes") && agrees {
             return None;
         }
+        // ... and the verb whose infinitive the clitic climbed from: `te quiero ayudar`, `te vengo
+        // a buscar`, while `te quiero decir algo` is `decir`
         let mut main = host;
-        while self.top_pos(sentence, main) == "AUX"
-            && ["Part", "Ger", "Inf"]
-                .iter()
-                .any(|form| self.top_verb_form(sentence, main + 1, form))
-        {
-            main += 1;
+        loop {
+            let infinitive = |at: usize| self.top_verb_form(sentence, at, "Inf");
+            let lemma = sentence[main].first()?.lemma.as_str();
+            let auxiliary = self.top_pos(sentence, main) == "AUX"
+                && ["Part", "Ger", "Inf"]
+                    .iter()
+                    .any(|form| self.top_verb_form(sentence, main + 1, form));
+            let before_infinitive = BEFORE_INFINITIVE.contains(&lemma)
+                && !DATIVE_VERBS.contains(&lemma)
+                && infinitive(main + 1);
+            if auxiliary || before_infinitive {
+                main += 1;
+            } else if matches!(lemma, "ir" | "venir" | "volver")
+                && lower.get(main + 1).is_some_and(|word| word == "a")
+                && infinitive(main + 2)
+            {
+                main += 2;
+            } else {
+                break;
+            }
         }
         let lemma = sentence[main].first()?.lemma.as_str();
         let dative = accusative

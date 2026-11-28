@@ -1083,9 +1083,11 @@ def test_analyze_sentence(morph):
         ("Debo dinero a mi hermano .", 0, ("deber", "VERB")),
         ("Puede que llueva .", 0, ("poder", "VERB")),
         ("¿ Cómo podrán los ciudadanos creer eso ?", 2, ("poder", "AUX")),
+        ("Pero no puedo llevalos .", 2, ("poder", "AUX")),
         # In a sentence in capitals a word of the dictionary is no name by its capitals
         ("EL MINISTRO HABLÓ CON EL PRESIDENTE .", 1, ("ministro", "NOUN")),
         ("LA ONU HABLÓ .", 1, ("ONU", "PROPN")),
+        ("LA ONU Y LA OTAN .", 4, ("OTAN", "PROPN")),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):
@@ -1104,6 +1106,10 @@ def test_constraints_of_the_context(morph, words, at, expected):
         ("Me lo dijo .", 0, "Dat"),
         ("Se nos complicó todo .", 1, "Dat"),
         ("Me parece bien .", 0, "Dat"),
+        # The clitic of an infinitive climbs to the verb before it
+        ("Te quiero ayudar .", 0, "Acc"),
+        ("Te vengo a buscar .", 0, "Acc"),
+        ("Te quiero decir algo .", 0, "Dat"),
     ],
 )
 def test_case_of_clitics_by_the_verb(morph, words, at, case):
