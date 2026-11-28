@@ -264,7 +264,7 @@ Exceptions:
 is_known(word)
 ```
 
-Whether the dictionary has the word form, as written or as a verb of the dictionary with clitics; as with `analyze`, case and lost accents do not matter. Tokens analyzed by rules, guessed words, colloquial spellings that only rules read as words of the dictionary (`trabajao`, [Word analysis](analysis.md#spelling)) a finite form with an enclitic without an accent (`quedose`, [Word analysis](analysis.md#clitics)) and an abbreviation without its period (`etc`) are not in the dictionary.
+Whether the dictionary has the word form, as written or as a verb of the dictionary with clitics; as with `analyze`, case and lost accents do not matter. Tokens analyzed by rules, guessed words, colloquial spellings that only rules read as words of the dictionary (`trabajao`, [Word analysis](analysis.md#spelling)), a finite form with an enclitic without an accent (`quedose`, [Word analysis](analysis.md#clitics)) and an abbreviation without its period (`etc`) are not in the dictionary.
 
 | Parameter | Type | Default | Description |
 | :-------- | :--- | :------ | :---------- |

@@ -264,7 +264,7 @@ Excepciones:
 is_known(word)
 ```
 
-Si el diccionario tiene la forma de palabra, tal como está escrita o como un verbo del diccionario con clíticos; como en `analyze`, las mayúsculas y las tildes perdidas no importan. Los tokens analizados por reglas, las palabras adivinadas, las grafías coloquiales que solo las reglas leen como palabras del diccionario (`trabajao`, [Análisis de palabras](analysis.md#spelling)) una forma personal con un enclítico sin tilde (`quedose`, [Análisis de palabras](analysis.md#clitics)) y una abreviatura sin su punto (`etc`) no están en el diccionario.
+Si el diccionario tiene la forma de palabra, tal como está escrita o como un verbo del diccionario con clíticos; como en `analyze`, las mayúsculas y las tildes perdidas no importan. Los tokens analizados por reglas, las palabras adivinadas, las grafías coloquiales que solo las reglas leen como palabras del diccionario (`trabajao`, [Análisis de palabras](analysis.md#spelling)), una forma personal con un enclítico sin tilde (`quedose`, [Análisis de palabras](analysis.md#clitics)) y una abreviatura sin su punto (`etc`) no están en el diccionario.
 
 | Parámetro | Tipo | Por defecto | Descripción |
 | :-------- | :--- | :---------- | :---------- |
