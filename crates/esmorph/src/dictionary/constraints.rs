@@ -113,7 +113,8 @@ const PERSONAL_CLITICS: [(&str, &str, &str); 4] = [
     ("os", "2", "Plur"),
 ];
 /// Verbs that take the person of a clitic as a dative with no direct object: of the kind of
-/// `gustar`, of saying and giving, and intransitive ones (`me parece`, `me dijo`, `me es imposible`)
+/// `gustar`, of saying and giving, and intransitive ones (`me parece`, `me dijo`, `me es
+/// imposible`)
 const DATIVE_VERBS: [&str; 37] = [
     "apetecer",
     "bastar",
@@ -210,6 +211,7 @@ impl Dictionary {
                 .or_else(|| clitic_homonym(&lower[at], &sentence[at]))
                 .or_else(|| self.article_clitic(&lower, sentence, at))
                 .or_else(|| self.infinitive(sentence, at))
+                .or_else(|| self.participle(&lower, sentence, at))
                 .or_else(|| self.modal(&lower, sentence, at))
                 .or_else(|| self.clitic_case(&lower, sentence, at))
                 .or_else(|| self.locution_verb(&lower, sentence, at))
@@ -274,10 +276,10 @@ impl Dictionary {
 
     /// An article before a finite verb is the clitic pronoun: `no la descubras`, `¿dónde las has
     /// puesto?`, and so is `la` or `lo` before a plural noun that may be a finite verb (`la ves`,
-    /// `lo preguntas`); after a preposition or a determiner it stays an article (`de la luthiere`), and
-    /// after a preposition, which no clitic follows, it is one even if the model reads a pronoun;
-    /// the neuter `lo` is a pronoun there (`de lo que`), and `hasta` and `según` may be an adverb
-    /// and a conjunction before a clitic (`hasta la engordan`, `según la he oído`)
+    /// `lo preguntas`); after a preposition or a determiner it stays an article (`de la luthiere`),
+    /// and after a preposition, which no clitic follows, it is one even if the model reads a
+    /// pronoun; the neuter `lo` is a pronoun there (`de lo que`), and `hasta` and `según` may be an
+    /// adverb and a conjunction before a clitic (`hasta la engordan`, `según la he oído`)
     fn article_clitic(
         &self,
         lower: &[String],
@@ -308,7 +310,9 @@ impl Dictionary {
                     .all(|analysis| self.has(analysis, "Mood", "Imp"))
         });
         let verb = (self.top_verb_form(sentence, at + 1, "Fin") && !imperative)
-            || (matches!(form, "la" | "lo") && self.plural_verb(sentence, at + 1));
+            || (matches!(form, "la" | "lo")
+                && (self.plural_verb(sentence, at + 1)
+                    || self.no_article_noun(form, sentence, at + 1)));
         if !ARTICLE_CLITICS.contains(&form)
             || self.pos(list.first()?) != "DET"
             || !verb
@@ -440,9 +444,9 @@ impl Dictionary {
 
     /// A clitic of the first or the second person before a verb is a dative when the verb has
     /// another object (`me lo dio`, `me dio el libro`, `me dijo que`, `me permitió entrar`), after
-    /// `se` (`se nos complicó`) and with a verb of DATIVE_VERBS, an accusative otherwise: `me miró`,
-    /// `te quiero mucho`, `nos atacan`; it is no reflexive when it does not agree with a finite verb:
-    /// `te quiero`
+    /// `se` (`se nos complicó`) and with a verb of DATIVE_VERBS, an accusative otherwise: `me
+    /// miró`, `te quiero mucho`, `nos atacan`; it is no reflexive when it does not agree with a
+    /// finite verb: `te quiero`
     fn clitic_case(
         &self,
         lower: &[String],
@@ -571,6 +575,44 @@ impl Dictionary {
             || self.top_verb_form(sentence, next, "Inf")
     }
 
+    /// A word right after a form of `haber` but `hay` that the model reads as a noun or an
+    /// adjective is the participle of a compound tense, masculine and singular, when the dictionary
+    /// has one, and `haber` before such a participle is the auxiliary: `habrá costado`, `hubiera
+    /// estado`, `me has convencido`, not `hay partido` or `habían partidos`
+    fn participle(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+        let compound = |participle: usize| {
+            let haber = participle
+                .checked_sub(1)
+                .and_then(|before| sentence[before].first());
+            haber.is_some_and(|haber| haber.lemma == "haber") && lower[participle - 1] != "hay"
+        };
+        let masculine_singular = |analysis: &Analysis| {
+            self.pos(analysis) == "VERB"
+                && self.has(analysis, "VerbForm", "Part")
+                && !self.has(analysis, "Gender", "Fem")
+                && !self.has(analysis, "Number", "Plur")
+        };
+        let list = &sentence[at];
+        let top = list.first()?;
+        if compound(at) && matches!(self.pos(top), "NOUN" | "ADJ") {
+            return list.iter().position(masculine_singular);
+        }
+        let next = sentence.get(at + 1)?;
+        if top.lemma == "haber"
+            && self.pos(top) == "VERB"
+            && compound(at + 1)
+            && (next.first()).is_some_and(|next| {
+                masculine_singular(next) || matches!(self.pos(next), "NOUN" | "ADJ")
+            })
+            && next.iter().any(masculine_singular)
+        {
+            return list
+                .iter()
+                .position(|analysis| analysis.lemma == "haber" && self.pos(analysis) == "AUX");
+        }
+        None
+    }
+
     /// `pesar` of `a pesar de` is the infinitive, as in the treebanks; the model, trained without
     /// these tokens, keeps the noun elsewhere (`con profundo pesar`)
     fn locution_verb(
@@ -658,6 +700,28 @@ impl Dictionary {
         list.iter().position(|analysis| analysis.lemma == "ir")
     }
 
+    /// Whether the model reads a word after `la` or `lo` as a noun that the article cannot take and
+    /// that may be a finite verb: no noun follows `lo` (`lo mato`), which goes before an adjective
+    /// (`lo presente`), and `la` takes no masculine noun (`yo la amo`)
+    fn no_article_noun(&self, article: &str, sentence: &[Vec<Analysis>], at: usize) -> bool {
+        let Some(list) = sentence.get(at) else {
+            return false;
+        };
+        let noun = |analysis: &Analysis| self.pos(analysis) == "NOUN";
+        let fits = match article {
+            "lo" => !list.iter().any(|analysis| self.pos(analysis) == "ADJ"),
+            "la" => !(list.iter())
+                .any(|analysis| noun(analysis) && !self.has(analysis, "Gender", "Masc")),
+            _ => false,
+        };
+        (list.first()).is_some_and(noun)
+            && fits
+            && list.iter().any(|analysis| {
+                matches!(self.pos(analysis), "VERB" | "AUX")
+                    && self.has(analysis, "VerbForm", "Fin")
+            })
+    }
+
     /// Whether the model reads a word as a plural noun that may be a finite verb and is no noun in
     /// the singular: after `la` or `lo` it is the verb (`la ves`), not a noun (`la botones`)
     fn plural_verb(&self, sentence: &[Vec<Analysis>], at: usize) -> bool {
@@ -702,7 +766,8 @@ impl Dictionary {
         let object = matches!(lower[before].as_str(), "la" | "lo" | "le" | "les")
             && self.top_pos(sentence, before) == "PRON"
             && !(before > 0 && self.top_pos(sentence, before - 1) == "ADP")
-            && self.plural_verb(sentence, at);
+            && (self.plural_verb(sentence, at)
+                || self.no_article_noun(&lower[before], sentence, at));
         let top = list.first()?;
         let read = self.pos(top);
         // A capitalized name inside a sentence after `no` stays: `ganó Madrid y no Lima`
@@ -904,9 +969,9 @@ impl Dictionary {
             .position(|analysis| analysis.source == Source::Rule && self.pos(analysis) == "PROPN")
     }
 
-    /// Shares of the verbs of a word by how often AnCora has them as verbs in all their forms, among
-    /// its verbs, if it is the form of several (`venga` of `venir` and `vengar`), empty otherwise;
-    /// by the probabilities of its analyses if the treebanks have none of them
+    /// Shares of the verbs of a word by how often AnCora has them as verbs in all their forms,
+    /// among its verbs, if it is the form of several (`venga` of `venir` and `vengar`), empty
+    /// otherwise; by the probabilities of its analyses if the treebanks have none of them
     pub(crate) fn verb_shares(&self, list: &[Analysis]) -> Vec<(String, f64)> {
         let verb = |analysis: &&Analysis| self.pos(analysis) == "VERB";
         let Some(first) = list.iter().find(verb) else {
@@ -950,8 +1015,8 @@ impl Dictionary {
 
     /// The analysis of the frequent verb the model ranks highest when the model chose a finite form
     /// of a rare one: `aunque vengan` is `venir`, whose subjunctive is the present of `vengar`.
-    /// After a clitic, which no participle follows, a form of the same kind: `me visto` is `vestir`,
-    /// no participle of `ver`
+    /// After a clitic, which no participle follows, a form of the same kind: `me visto` is
+    /// `vestir`, no participle of `ver`
     fn frequent_lemma(
         &self,
         list: &[Analysis],

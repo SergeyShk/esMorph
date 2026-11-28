@@ -8,9 +8,12 @@ use crate::Error;
 use crate::alphabet;
 use crate::clitics;
 
-/// Parts of sentences that `sentence_fields` analyzes at a time: four batches of the context model
-/// sorted by length, and few analyses in memory
+/// Parts of sentences that `sentence_fields` analyzes at a time, of no more than `SENTENCE_PIECE`
+/// tokens together: four batches of the context model sorted by length, and few analyses in memory
 pub(crate) const PART_GROUP: usize = 16;
+/// The longest part of a sentence that `sentence_fields` gives the context model, a multiple of
+/// `SENTENCE_CHUNK`: the rules after the model see the whole part, as the Python module gives it
+const SENTENCE_PIECE: usize = 32 * SENTENCE_CHUNK;
 
 /// Tokens of one word that take the words of their analysis, by their indices, and the words
 #[cfg(feature = "anyseg")]
@@ -58,8 +61,9 @@ impl Dictionary {
     /// The fields of CoNLL-U of the words of the tokens of sentences, each token - its text and
     /// its words, as `token_fields` gives them; a sentence is a range of `tokens` and whether the
     /// range starts the sentence: a sentence given by pieces of `sentence_parts` of a multiple of
-    /// `SENTENCE_CHUNK` tokens gets the fields of the whole. With `context` the analyses of the
-    /// tokens are ordered by the context model, without it as `analyze` orders them. With `words`
+    /// `SENTENCE_CHUNK` tokens gets the fields of the whole, but for the rules after the model at
+    /// the border of pieces longer than `SENTENCE_PIECE`. With `context` the analyses of the tokens
+    /// are ordered by the context model, without it as `analyze` orders them. With `words`
     /// a token of one word whose analysis of a verb with clitics or a contraction has several
     /// words gets their fields, and the number of the token among `tokens`, the words and the
     /// fields of the whole go to `words`: `dámelo` is `da` + `me` + `lo`; a token for which `keep`
@@ -78,18 +82,38 @@ impl Dictionary {
         mut words: Option<&mut Vec<Split<'d>>>,
         keep: &dyn Fn(usize) -> bool,
     ) -> Result<(), Error> {
-        // The parts the model analyzes, a group at a time: the model takes four of a group with
-        // close lengths together, and the analyses of a group are few; without the model a part
-        // at a time keeps them in the cache
+        // The parts of the sentences, a group at a time: in context parts of up to SENTENCE_PIECE
+        // tokens, so the rules after the model see across the parts it analyzes, as in
+        // `analyze_sentence`, and groups of up to PART_GROUP parts of four batches with close
+        // lengths; without the model a part of SENTENCE_CHUNK tokens at a time keeps the analyses
+        // in the cache
+        let size = if context {
+            SENTENCE_PIECE
+        } else {
+            SENTENCE_CHUNK
+        };
         let parts: Vec<(Range<usize>, bool)> = (sentences.iter())
             .flat_map(|(range, start)| {
-                (sentence_parts(range.len(), SENTENCE_CHUNK).enumerate()).map(|(number, part)| {
+                (sentence_parts(range.len(), size).enumerate()).map(|(number, part)| {
                     let at = range.start + part.start..range.start + part.end;
                     (at, *start && number == 0)
                 })
             })
             .collect();
-        for group in parts.chunks(if context { PART_GROUP } else { 1 }) {
+        let mut next = 0;
+        while next < parts.len() {
+            let mut end = next + 1;
+            let mut taken = parts[next].0.len();
+            while context
+                && end < parts.len()
+                && end - next < PART_GROUP
+                && taken + parts[end].0.len() <= SENTENCE_PIECE
+            {
+                taken += parts[end].0.len();
+                end += 1;
+            }
+            let group = &parts[next..end];
+            next = end;
             let texts: Vec<Vec<&str>> = (group.iter())
                 .map(|(range, _)| {
                     (tokens[range.clone()].iter())
@@ -719,6 +743,14 @@ mod tests {
         assert_eq!(pos(&["Ella", "la", "vio"], false), ["PRON", "DET", "VERB"]);
         // A word without neighbors is analyzed as `analyze` in context too
         assert_eq!(pos(&["Casa"], true), ["NOUN"]);
+        // The rules after the model see across the parts of a long sentence, as in
+        // `analyze_sentence`: `la` before `vio` at the border of the first part is the pronoun
+        let mut long = vec![","; crate::SENTENCE_CHUNK - 1];
+        long.extend(["la", "vio"]);
+        let at = crate::SENTENCE_CHUNK - 1;
+        let sentence = dictionary.analyze_sentence(&long).unwrap();
+        assert_eq!(dictionary.ud_tag(sentence[at][0].ud).unwrap().pos(), "PRON");
+        assert_eq!(pos(&long, true)[at], "PRON");
     }
 
     #[cfg(feature = "anyseg")]

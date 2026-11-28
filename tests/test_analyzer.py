@@ -1114,6 +1114,13 @@ def test_analyze_sentence(morph):
         ("Sugiere el Ing. Germán González .", 2, ("Ing.", "PROPN")),
         ("Ver Cap. II .", 1, ("Cap.", "PROPN")),
         ("J. D. Salinger escribió .", 1, ("D.", "PROPN")),
+        # A participle after `haber` but `hay`, a verb after `lo` and after `la` before a masculine
+        # noun
+        ("Nadie sabe cuánto habrá costado .", 4, ("costar", "VERB")),
+        ("Nadie sabe cuánto habrá costado .", 3, ("haber", "AUX")),
+        ("Hay partido hoy .", 1, ("partido", "NOUN")),
+        ("Yo la amo .", 2, ("amar", "VERB")),
+        ("Te lo juro y lo mato .", 5, ("matar", "VERB")),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):
