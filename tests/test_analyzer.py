@@ -1117,6 +1117,7 @@ def test_analyze_sentence(morph):
         ("LA ONU Y LA OTAN .", 4, ("OTAN", "PROPN")),
         ("JUPPÉ SUBIÓ EL IVA EN UN PUNTO .", 3, ("IVA", "PROPN")),
         ("EL PIB CRECIÓ .", 1, ("PIB", "PROPN")),
+        ("LA 2ª GUERRA MUNDIAL TERMINA .", 4, ("terminar", "VERB")),
         # A title before a name is its noun with the full lemma, an initial stays a name
         ("El Sr. García habló .", 1, ("señor", "NOUN")),
         ("La Dra. López habló .", 1, ("doctora", "NOUN")),

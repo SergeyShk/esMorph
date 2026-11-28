@@ -2390,13 +2390,17 @@ fn plain_tags(ud: &mut UdTags) -> Vec<u16> {
     })
 }
 
-/// Whether the words of a part of a sentence are in capitals: no lowercase letter, and at least two
-/// words of two letters or more (`EL MINISTRO HABLÓ`, not `ONU` or `A. B.`)
+/// Whether the words of a part of a sentence are in capitals: no lowercase letter that has a capital
+/// (`ª` and `º` have none: `LA 2ª GUERRA`), and at least two words of two letters or more (`EL
+/// MINISTRO HABLÓ`, not `ONU` or `A. B.`)
 fn in_capitals<S: AsRef<str>>(words: &[S]) -> bool {
     let mut long = 0;
     for word in words {
         let word = word.as_ref();
-        if word.chars().any(char::is_lowercase) {
+        if word
+            .chars()
+            .any(|c| c.is_lowercase() && c.to_uppercase().next() != Some(c))
+        {
             return false;
         }
         long += usize::from(word.chars().filter(|c| c.is_alphabetic()).nth(1).is_some());
