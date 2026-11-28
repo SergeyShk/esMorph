@@ -16,7 +16,7 @@ El modelo aprendió con las partes de entrenamiento de AnCora (todos los rasgos 
 
 ## Modelo de paradigmas { #paradigm }
 
-Una palabra en minúsculas que el diccionario no tiene se [estima](analysis.md#guess) por las palabras del diccionario con las mismas terminaciones: sus formas y tablas de flexión son sus candidatos. El modelo lee las letras de la palabra desde el final y puntúa cada candidato según su etiqueta, los sufijos de su lema y de su forma, la longitud de su terminación y cuántas palabras del diccionario la tienen. Aprendió de las palabras del propio diccionario, cada una estimada como si el diccionario no la tuviera, y prefiere los rasgos que los treebanks tienen con más frecuencia.
+Una palabra en minúsculas que el diccionario no tiene se [estima](analysis.md#guess) por las palabras del diccionario con las mismas terminaciones: sus formas y tablas de flexión son sus candidatos. El modelo lee las letras de la palabra desde el final y puntúa cada candidato según su etiqueta, los sufijos de su lema y de su forma, la longitud de su terminación y cuántas palabras del diccionario la tienen. Aprendió de las palabras del propio diccionario, cada una estimada como si el diccionario no la tuviera, y prefiere los rasgos que tienen con más frecuencia las palabras de los treebanks que el diccionario no tiene.
 
 ![El modelo de paradigmas: de las letras de una palabra y sus candidatos a las probabilidades de las formas](img/paradigm.es.svg)
 
