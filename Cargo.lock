@@ -42,6 +42,7 @@ dependencies = [
  "esmorph-dict-es",
  "fst",
  "memmap2",
+ "once_cell",
 ]
 
 [[package]]

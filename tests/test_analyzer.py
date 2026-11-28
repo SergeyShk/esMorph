@@ -1641,6 +1641,77 @@ def test_threads(morph):
     assert all(result == expected for result in results)
 
 
+def test_first_calls_from_threads(morph):
+    # Threads that need the models at once share one build of each
+    analyzer = Analyzer(morph.path)
+    results = []
+    barrier = threading.Barrier(8)
+
+    def work():
+        barrier.wait()
+        results.append(
+            (
+                [a[0].pos for a in analyzer.analyze_sentence(["Yo", "canto", "."])],
+                analyzer.analyze("zumbeábamos")[0].lemma,
+            )
+        )
+
+    threads = [threading.Thread(target=work) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == [(["PRON", "VERB", "PUNCT"], "zumbear")] * 8
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_fork_while_building_the_models(morph, tmp_path):
+    # A process forked while another thread builds the models builds them itself: two files of
+    # the dictionary in turn, so every analyzer builds them again
+    import shutil
+    import signal
+
+    paths = [tmp_path / f"{name}.dict" for name in "ab"]
+    for path in paths:
+        shutil.copy(morph.path, path)
+    stop = threading.Event()
+
+    def build():
+        number = 0
+        while not stop.is_set():
+            analyzer = Analyzer(paths[number % 2])
+            analyzer.analyze_sentence(["Yo", "canto"])
+            analyzer.analyze("zumbeábamos")
+            number += 1
+
+    thread = threading.Thread(target=build)
+    thread.start()
+    try:
+        for _ in range(5):
+            time.sleep(0.013)
+            pid = os.fork()
+            if pid == 0:
+                analyzers = [Analyzer(path) for path in paths]
+                ok = all(
+                    len(analyzer.analyze_sentence(["Yo", "canto"])) == 2
+                    and analyzer.analyze("zumbeábamos")[0].lemma == "zumbear"
+                    for analyzer in analyzers
+                )
+                os._exit(0 if ok else 1)
+            deadline = time.monotonic() + 60
+            while (status := os.waitpid(pid, os.WNOHANG))[0] == 0:
+                if time.monotonic() > deadline:
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+                    pytest.fail("the forked process waits for the models")
+                time.sleep(0.01)
+            assert os.waitstatus_to_exitcode(status[1]) == 0
+    finally:
+        stop.set()
+        thread.join()
+
+
 def test_dictionary_covers_common_words(morph):
     words = [
         "el",

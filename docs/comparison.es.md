@@ -121,7 +121,7 @@ simplemma guarda sus respuestas en una caché: con la caché llena por una pasad
 | Aumento de la memoria del proceso | 12.4 MB | 131 MB | 305 MB | 578 MB |
 | Cada proceso más | 5.8 MB | 129 MB | 359 MB | 1.6 GB |
 
-El archivo del diccionario de esMorph se proyecta en memoria, así que los procesos de `multiprocessing` o joblib y los workers de un servidor web lo comparten: la mayor parte de los 12.4 MB del primer proceso es el diccionario, y cada proceso más añade solo sus propias tablas, modelos y análisis. El modelo de contexto se lee en el primer análisis de una oración: unos 2 ms y 4 MB más; el modelo de palabras desconocidas, con la primera palabra adivinada: unos 1.5 ms y 1.4 MB más.
+El archivo del diccionario de esMorph se proyecta en memoria, así que los procesos de `multiprocessing` o joblib y los workers de un servidor web lo comparten: la mayor parte de los 12.4 MB del primer proceso es el diccionario, y cada proceso más añade solo sus propias tablas, modelos y análisis. El modelo de contexto se lee en el primer análisis de una oración: unos 2 ms y 4 MB más; el modelo de palabras desconocidas, con la primera palabra adivinada: unos 1.5 ms y 1.4 MB más. Las primeras llamadas simultáneas a un analizador desde varios hilos construyen un modelo una sola vez.
 
 ## Cómo se midió { #method }
 
