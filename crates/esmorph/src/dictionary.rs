@@ -539,6 +539,21 @@ impl Dictionary {
     /// guessed: by its last part after a hyphen, by the word without a known prefix, as a verb with
     /// clitics of a guessed host or by the dictionary words with its ending
     pub fn analyze(&self, word: &str) -> Vec<Analysis> {
+        let mut analyses = self.analyze_spelling(word);
+        // An acronym of the dictionary is one in capitals: `ONU`, but not `Sao` or `okey`
+        if !word.contains('.') && word.chars().any(char::is_lowercase) {
+            for analysis in &mut analyses {
+                if analysis.source == Source::Dictionary {
+                    analysis.ud =
+                        (self.plain.get(usize::from(analysis.ud)).copied()).unwrap_or(analysis.ud);
+                }
+            }
+        }
+        analyses
+    }
+
+    /// `analyze` but for the case of an acronym
+    fn analyze_spelling(&self, word: &str) -> Vec<Analysis> {
         let word = normalized(word);
         let upper = word.chars().any(char::is_uppercase);
         let (found, exact) = self.spelled(&word);
@@ -1075,6 +1090,18 @@ impl Dictionary {
             .zip(parts)
             .zip(&caps)
         {
+            // In a sentence in capitals the capitals of a name are no sign of an acronym: `DON`
+            if caps {
+                for (list, word) in sentence.iter_mut().zip(words.iter()) {
+                    if word.as_ref().contains('.') {
+                        continue;
+                    }
+                    for analysis in list.iter_mut().filter(|a| a.source == Source::Rule) {
+                        analysis.ud = (self.plain.get(usize::from(analysis.ud)).copied())
+                            .unwrap_or(analysis.ud);
+                    }
+                }
+            }
             if words.len() > 1 {
                 let seen: Vec<&str> = seen.iter().map(AsRef::as_ref).collect();
                 self.constrain(&seen, sentence, shares, *start, caps);

@@ -995,7 +995,15 @@ def write_check(model: Model, part: Part, f: dict[str, np.ndarray], path: Path) 
             # Equal probabilities keep the order of the dictionary, as in the analyzer
             for k in sorted(range(len(found)), key=lambda k: -probs[b, i, k]):
                 pos, lemma, feats, words, source = found[k]
-                tag = "|".join(f"{name}={value}" for name, value in sorted(feats.items())) or "_"
+                # The tags the model reads, as the test of the analyzer compares them
+                tag = (
+                    "|".join(
+                        f"{name}={value}"
+                        for name, value in sorted(feats.items())
+                        if name not in LEXICAL
+                    )
+                    or "_"
+                )
                 fields = (b, i, part.forms[t], pos, lemma, tag, words, source)
                 lines.append("\t".join(map(str, fields)) + f"\t{probs[b, i, k]:.6f}")
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,7 @@
 //! Constraints of Spanish on the analyses the context model chooses in a sentence
 
 use super::{Analysis, Dictionary, Source};
-use crate::clitics;
+use crate::{clitics, rules};
 
 /// Clitic pronouns before a verb: a noun or an article cannot follow them
 const PROCLITICS: [&str; 5] = ["me", "te", "se", "nos", "os"];
@@ -153,6 +153,30 @@ const DATIVE_VERBS: [&str; 37] = [
     "suceder",
     "tocar",
     "venir",
+];
+/// Lemmas of the titles that an abbreviation before a name stands for: `Sr.`, `Dra.`, `Fr.`, `Sto.`
+const TITLES: [&str; 21] = [
+    "don",
+    "doña",
+    "doctor",
+    "doctora",
+    "fray",
+    "general",
+    "hermana",
+    "hermano",
+    "licenciado",
+    "licenciada",
+    "madre",
+    "padre",
+    "profesor",
+    "profesora",
+    "san",
+    "santa",
+    "santo",
+    "señor",
+    "señora",
+    "señorita",
+    "sor",
 ];
 /// Words after a verb that open the clause of its object: `me dijo que`, `te pregunto si`
 const OBJECT_CLAUSE: [&str; 9] = [
@@ -333,17 +357,18 @@ impl Dictionary {
     }
 
     /// A capitalized abbreviation of the dictionary that the model reads as a name by its capital
-    /// letter is the pronoun the dictionary has (`Ud.`, `Vd.`), and before a capitalized word the
-    /// noun of a title with its full lemma: `el Sr. García` is `señor`, `la Dra. López` is
-    /// `doctora`; an abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is
-    /// one after another (`J. D. Salinger`)
+    /// letter is the pronoun the dictionary has (`Ud.`, `Vd.`), and before a capitalized word that
+    /// is no Roman numeral the noun of a title of TITLES: `el Sr. García` is `señor`, `la Dra.
+    /// López` is `doctora`, `D.ª María` is `doña`, but `Cap. II` and `Ing. González` stay; an
+    /// abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is one after
+    /// another (`J. D. Salinger`)
     fn title(&self, words: &[&str], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
         let list = &sentence[at];
         let top = list.first()?;
         let word = words[at];
         if top.source != Source::Rule
             || self.pos(top) != "PROPN"
-            || !word.ends_with('.')
+            || !(word.contains('.') && rules::abbreviated(word))
             || !word.chars().next().is_some_and(char::is_uppercase)
             || word.chars().filter(|c| c.is_alphabetic()).count() < 2
         {
@@ -355,16 +380,18 @@ impl Dictionary {
         if let Some(pronoun) = list.iter().position(|analysis| known(analysis, "PRON")) {
             return Some(pronoun);
         }
-        let before_name = (words.get(at + 1).and_then(|next| next.chars().next()))
-            .is_some_and(char::is_uppercase);
+        let before_name = words.get(at + 1).is_some_and(|next| {
+            next.chars().next().is_some_and(char::is_uppercase)
+                && !rules::roman(next.trim_end_matches('.'))
+        });
         let after_initial =
             at > 0 && words[at - 1].ends_with('.') && self.top_pos(sentence, at - 1) == "PROPN";
         if !before_name || after_initial {
             return None;
         }
-        (list.iter())
-            .position(|analysis| known(analysis, "NOUN") && !analysis.lemma.contains('.'))
-            .or_else(|| list.iter().position(|analysis| known(analysis, "NOUN")))
+        (list.iter()).position(|analysis| {
+            known(analysis, "NOUN") && TITLES.contains(&analysis.lemma.as_str())
+        })
     }
 
     /// A verb of MODALS is an auxiliary when an infinitive follows it and a full verb otherwise,
