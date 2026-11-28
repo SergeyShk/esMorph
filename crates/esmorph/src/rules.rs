@@ -129,6 +129,9 @@ pub(crate) struct RuleTags {
     roman: u16,
     noun: u16,
     pub name: u16,
+    /// The noun and the name of an abbreviation, with `Abbr=Yes`: `fig.`, `W.`, `DNI`
+    abbreviated_noun: u16,
+    abbreviated_name: u16,
 }
 
 /// The kind of an analysis by a rule
@@ -179,10 +182,19 @@ impl RuleTags {
             roman: tags.find_or_add("NUM", &[("NumForm", "Roman"), ("NumType", "Card")])?,
             noun: tags.find_or_add("NOUN", &[])?,
             name: tags.find_or_add("PROPN", &[])?,
+            abbreviated_noun: tags.find_or_add("NOUN", &[("Abbr", "Yes")])?,
+            abbreviated_name: tags.find_or_add("PROPN", &[("Abbr", "Yes")])?,
         })
     }
 
-    pub fn number(&self, rule: Rule) -> u16 {
+    /// The tag of an analysis of `token` by `rule`: a noun or a name has `Abbr=Yes` when the
+    /// token is an abbreviation, and the name of a Roman numeral none (`XXI`)
+    pub fn number(&self, rule: Rule, token: &str) -> u16 {
+        match rule {
+            Rule::Noun if abbreviated(token) => return self.abbreviated_noun,
+            Rule::Name if abbreviated(token) && !roman(token) => return self.abbreviated_name,
+            _ => {}
+        }
         match rule {
             Rule::Punct => self.punct,
             Rule::Sign(at) => self.signs[at],
@@ -298,6 +310,18 @@ fn address(token: &str) -> bool {
             && !domain.ends_with('.')
     });
     token.contains("://") || token.starts_with("www.") || email || tagged('#') || tagged('@')
+}
+
+/// Whether a token is written as an abbreviation: letters and periods with a period or an ordinal
+/// indicator after one last (`fig.`, `W.`, `EE.UU.`, `D.ª`) or capitals of an acronym (`DNI`, `PSOE`)
+pub(crate) fn abbreviated(token: &str) -> bool {
+    let letters = token.chars().filter(|c| c.is_alphabetic()).count();
+    let dotted = (token.ends_with('.') || (token.ends_with(['ª', 'º']) && token.contains('.')))
+        && letters > 0
+        && (token.chars()).all(|c| c.is_alphabetic() || matches!(c, '.' | 'ª' | 'º'));
+    let capitals = (2..=SHORT_CAPS).contains(&letters)
+        && (token.chars()).all(|c| c.is_alphabetic() && c.is_uppercase());
+    dotted || capitals
 }
 
 /// Whether a lowercase token is an abbreviation: letters and periods, a period last (`fig.`, `p.ej.`)
@@ -632,6 +656,16 @@ mod tests {
     }
 
     #[test]
+    fn abbreviations_by_spelling() {
+        for token in ["fig.", "W.", "EE.UU.", "D.ª", "DNI", "PSOE"] {
+            assert!(abbreviated(token), "{token}");
+        }
+        for token in ["casa", "Josep", "CiU", "UNESCO", "TV-3", ".", "b"] {
+            assert!(!abbreviated(token), "{token}");
+        }
+    }
+
+    #[test]
     fn addresses_abbreviations_and_letters() {
         for address in [
             "www.aeat.es",
@@ -707,10 +741,10 @@ mod tests {
     fn tags_of_the_rules() {
         let mut tags = UdTags::default();
         let rules = RuleTags::add(&mut tags).unwrap();
-        let tag = tags.get(rules.number(sign("Qest", "Ini"))).unwrap();
+        let tag = tags.get(rules.number(sign("Qest", "Ini"), "¿")).unwrap();
         assert_eq!(tag.pos(), "PUNCT");
         assert_eq!(tag.feats_string(), "PunctSide=Ini|PunctType=Qest");
-        let number = tags.get(rules.number(Rule::Cardinal)).unwrap();
+        let number = tags.get(rules.number(Rule::Cardinal, "5")).unwrap();
         assert_eq!(number.feats_string(), "NumForm=Digit|NumType=Card");
         // Adding again finds the same tags
         let count = tags.len();

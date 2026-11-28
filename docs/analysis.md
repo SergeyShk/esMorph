@@ -45,10 +45,11 @@ Parts of speech, features and lemmas follow the [Universal Dependencies](https:/
 - a participle is a verb with the infinitive as the lemma (`VerbForm=Part`, `Tense=Past`) and an adjective with the masculine singular as the lemma (`VerbForm=Part` without `Tense`);
 - verbs have no `-se` in the lemma: `quejarse` is `quejar` with the clitic `se`;
 - older and nonstandard forms of a verb are its variants: `trujo` is `traer`, `vido` is `ver`, `habemos` is `haber`;
-- the conditional and the imperative have no `Tense`; a proper name has no features, and its lemma has a capital letter: `madrid` and `Madrid` are `Madrid`, `PSOE` stays `PSOE`;
+- the conditional and the imperative have no `Tense`; a proper name has no features but `Abbr`, and its lemma has a capital letter: `madrid` and `Madrid` are `Madrid`, `PSOE` stays `PSOE`;
+- an abbreviation has `Abbr=Yes`, as the UD guidelines have it: a word with a period (`Sr.`, `pág.`, `etc.`, `EE.UU.`, `D.ª`), an acronym of the dictionary written in capitals (`ONU`, `DNI`, not `onu`), an initial (`W.`) and a word of up to four capitals as a name (`XYZ`, `ETA`) but in a sentence in capitals; AnCora and COSER have no `Abbr`, and a guessed word has none either;
 - an adjective in `-ísimo` is its own lemma with `Degree=Abs`.
 
-If the part of speech of a word depends on context, the word has both analyses: `que` is `PRON` and `SCONJ`, `la` is `DET` and `PRON`, a participle is `VERB` and `ADJ`. Features: gender, number, person, tense, mood, verb form, degree, negation (`Polarity=Neg` of `no`), definiteness (`Definite`), the type of a pronoun or a determiner (`PronType`), possessiveness (`Poss`), reflexivity (`Reflex`), the case of personal pronouns (`Case`) and whether they follow a preposition (`PrepCase`), politeness (`Polite=Form` of `usted`), the type of a numeral (`NumType`) and how it is written (`NumForm`), and the kind of a sign of punctuation (`PunctType`, `PunctSide`).
+If the part of speech of a word depends on context, the word has both analyses: `que` is `PRON` and `SCONJ`, `la` is `DET` and `PRON`, a participle is `VERB` and `ADJ`. Features: gender, number, person, tense, mood, verb form, degree, negation (`Polarity=Neg` of `no`), definiteness (`Definite`), the type of a pronoun or a determiner (`PronType`), possessiveness (`Poss`), reflexivity (`Reflex`), the case of personal pronouns (`Case`) and whether they follow a preposition (`PrepCase`), politeness (`Polite=Form` of `usted`), an abbreviation (`Abbr=Yes`), the type of a numeral (`NumType`) and how it is written (`NumForm`), and the kind of a sign of punctuation (`PunctType`, `PunctSide`).
 
 ## Order of analyses { #order }
 

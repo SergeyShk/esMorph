@@ -184,7 +184,7 @@ impl Context {
         let mut rows = Vec::new();
         for (number, tag) in ud.iter().enumerate() {
             feats.clear();
-            feats.extend(tag.feats());
+            feats.extend(tag.model_feats());
             // As `sorted` of Python orders them in the training script: by the bytes of the name
             feats.sort_unstable();
             let joined = (feats.iter())
@@ -236,8 +236,10 @@ impl Context {
             self.model.inventory.iter().map(String::as_str).collect();
         let mut gaps: Vec<String> = (ud.iter())
             .flat_map(|tag| {
-                std::iter::once(format!("P={}", tag.pos()))
-                    .chain(tag.feats().map(|(name, value)| format!("F={name}={value}")))
+                std::iter::once(format!("P={}", tag.pos())).chain(
+                    tag.model_feats()
+                        .map(|(name, value)| format!("F={name}={value}")),
+                )
             })
             .filter(|name| !known.contains(name.as_str()))
             .collect();

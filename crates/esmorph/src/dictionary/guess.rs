@@ -350,8 +350,10 @@ impl Dictionary {
         if !lexeme.stem.chars().any(vowel) {
             return None;
         }
+        // A guessed word is no abbreviation, though the form it follows may be one (`dni`)
+        let ud = lexeme.ud(usize::from(entry.form))?;
         Some(Cell {
-            ud: lexeme.ud(usize::from(entry.form))?,
+            ud: self.plain.get(usize::from(ud)).copied().unwrap_or(ud),
             lemma: lexeme.spell(&self.suffixes, 0)?,
             lemma_suffix: *lexeme.paradigm.first()? as usize,
             form_suffix: *lexeme.paradigm.get(usize::from(entry.form))? as usize,

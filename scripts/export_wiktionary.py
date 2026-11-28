@@ -1190,6 +1190,42 @@ def genderless(table: set[conventions.Row]) -> set[conventions.Row]:
     return found
 
 
+def abbreviated(form: str) -> bool:
+    """Whether a form is written as an abbreviation: letters and periods, a period or an ordinal
+    indicator after one last (`sr.`, `pág.`, `ee.uu.`, `d.ª`)"""
+    return (
+        (form.endswith(".") or (form.endswith(("ª", "º")) and "." in form))
+        and any(ch.isalpha() for ch in form)
+        and all(ch.isalpha() or ch in ".ªº" for ch in form)
+    )
+
+
+def acronyms(entries: Iterable[dict]) -> set[tuple[str, str]]:
+    """Entries in capitals, acronyms and initialisms (`DNI`, `ONU`): the word in lower case, as the
+    table has it, and the part of speech; one whose lower case is an entry of its own is left out,
+    as the table leaves it out (`PASO` of `paso`)"""
+    words, capitals = set(), set()
+    for entry in entries:
+        word, pos = entry["word"], PARTS_OF_SPEECH.get(entry["pos"])
+        words.add(word)
+        letters = sum(ch.isalpha() for ch in word)
+        if pos and letters > 1 and all(ch.isalpha() and ch.isupper() for ch in word):
+            capitals.add((word, pos))
+    return {(word.lower(), pos) for word, pos in capitals if word.lower() not in words}
+
+
+def with_abbreviation(row: conventions.Row, acronym: set[tuple[str, str]]) -> conventions.Row:
+    """A row of an abbreviation with `Abbr=Yes` among its features, in the order of CoNLL-U: a form
+    with a period or the form of an acronym itself, not the other spellings of its lexeme (`okey` of
+    `ok`)"""
+    lemma, pos, form, feats = row
+    if not (abbreviated(form) or (form, pos) in acronym):
+        return row
+    pairs = [] if feats == "_" else feats.split("|")
+    pairs = sorted({*pairs, "Abbr=Yes"}, key=str.lower)
+    return lemma, pos, form, "|".join(pairs)
+
+
 def export(output: Path) -> int:
     """
     Writing the table and the description of its sources
@@ -1221,9 +1257,12 @@ def export(output: Path) -> int:
         if ((row[0], row[2]) not in LETTER_PLURALS or row[1] != "NOUN")
         and (row[1] != "ADV" or row[2] not in gerunds)
     }
+    # An abbreviation has `Abbr=Yes`, by its spelling or by the entry of its acronym
+    acronym = acronyms(snapshot_entries(path))
     with (output / "lexemes.tsv").open("w", encoding="utf-8", newline="\n") as out:
         out.writelines(
-            "\t".join((*row, kinds[row], rank(row, ranks))) + "\n" for row in sorted(kinds)
+            "\t".join((*with_abbreviation(row, acronym), kinds[row], rank(row, ranks))) + "\n"
+            for row in sorted(kinds)
         )
     # The English edition decides for a word it knows as a diminutive
     bases, english, own = diminutive_senses(lambda: snapshot_entries(path))

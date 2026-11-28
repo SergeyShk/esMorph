@@ -91,6 +91,8 @@ SOURCE = {"dictionary": 0, "rule": 1, "guess": 2, "clitics": 3}
 KMAX = 32
 SUFFIX_MAX = 4
 MAX_WORDS = 4
+# Features of the dictionary that the model does not read, as `UdTag::model_feats` of the analyzer
+LEXICAL = {"Abbr"}
 SHAPES = 64
 # Bits of an analysis against the gold word: FEATS - the core features, FULL - the part of speech,
 # the lemma and all features; MAPPED - the part of speech in AnCora conventions
@@ -415,7 +417,7 @@ def tag_names(pos: str, feats: dict[str, str], words: int) -> tuple[list[str], s
     Returns:
         tuple[list[str], str]: Tags of the part of speech, features and words; the full tag
     """
-    pairs = [f"{name}={value}" for name, value in sorted(feats.items())]
+    pairs = [f"{name}={value}" for name, value in sorted(feats.items()) if name not in LEXICAL]
     n = min(max(words, 1), MAX_WORDS)
     names = [f"P={pos}", *(f"F={pair}" for pair in pairs), *([f"W={n}"] if n > 1 else [])]
     return names, f"C={pos}|{'|'.join(pairs)}|{n}"
@@ -993,7 +995,15 @@ def write_check(model: Model, part: Part, f: dict[str, np.ndarray], path: Path) 
             # Equal probabilities keep the order of the dictionary, as in the analyzer
             for k in sorted(range(len(found)), key=lambda k: -probs[b, i, k]):
                 pos, lemma, feats, words, source = found[k]
-                tag = "|".join(f"{name}={value}" for name, value in sorted(feats.items())) or "_"
+                # The tags the model reads, as the test of the analyzer compares them
+                tag = (
+                    "|".join(
+                        f"{name}={value}"
+                        for name, value in sorted(feats.items())
+                        if name not in LEXICAL
+                    )
+                    or "_"
+                )
                 fields = (b, i, part.forms[t], pos, lemma, tag, words, source)
                 lines.append("\t".join(map(str, fields)) + f"\t{probs[b, i, k]:.6f}")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1075,7 +1085,12 @@ def main() -> None:
     ud_tags = morph._ud_tags()
     inventory = sorted(
         {f"P={pos}" for pos, _ in ud_tags}
-        | {f"F={name}={value}" for _, feats in ud_tags for name, value in feats}
+        | {
+            f"F={name}={value}"
+            for _, feats in ud_tags
+            for name, value in feats
+            if name not in LEXICAL
+        }
     )
     vocab = Vocabulary(train_parts, args.words, args.suffixes, inventory)
     f = merge([featurize(part, vocab) for part in train_parts])
