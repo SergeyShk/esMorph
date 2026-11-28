@@ -4,7 +4,7 @@
 Analyzer(path=None, *, verify=False, words=None)
 ```
 
-Analizador morfológico: para una forma de palabra busca todos sus [análisis](analysis.md) en un diccionario creado a partir de Wiktionary - el lema, la categoría gramatical y los rasgos de [Universal Dependencies](https://universaldependencies.org/) - y los ordena por probabilidad. Un token que el diccionario no tiene recibe los análisis de unas [reglas](analysis.md#rules), y una palabra desconocida en minúsculas se [estima](analysis.md#guess). El diccionario se carga al crear el analizador.
+Analizador morfológico: para una forma de palabra busca todos sus [análisis](analysis.md) en un diccionario creado a partir de Wiktionary - el lema, la categoría gramatical y los rasgos de [Universal Dependencies](https://universaldependencies.org/) - y los ordena por probabilidad. Un token que el diccionario no tiene recibe los análisis de unas [reglas](analysis.md#rules), y una palabra desconocida en minúsculas se [adivina](analysis.md#guess). El diccionario se carga al crear el analizador.
 
 Excepciones:
 
@@ -51,7 +51,7 @@ El objeto guarda la ruta absoluta del diccionario en `path`, de tipo `Path` y so
 analyze(word)
 ```
 
-Los análisis de la forma de palabra, primero el más probable; las probabilidades suman 1. Las mayúsculas no importan para buscar la palabra en el diccionario, aunque un token con mayúscula también puede ser un nombre, y una palabra que no está tal como se escribe se busca sin sus tildes y con una diéresis perdida ([ortografía](analysis.md#spelling)). Un verbo con pronombres enclíticos se analiza como su verbo ([clíticos](analysis.md#clitics)), un token que el diccionario no tiene - un signo, un número, un nombre - [por reglas](analysis.md#rules), y una palabra desconocida en minúsculas se [estima](analysis.md#guess). Un token que nada analiza - con un espacio o un carácter de control, una palabra en minúsculas sin palabras del diccionario con su terminación como `qzxw` - no tiene análisis. El modelo de palabras desconocidas se lee con la primera palabra adivinada, en un milisegundo y medio.
+Los análisis de la forma de palabra, primero el más probable; las probabilidades suman 1. Las mayúsculas no importan para buscar la palabra en el diccionario, aunque un token con mayúscula también puede ser un nombre, y una palabra que no está tal como se escribe se busca sin sus tildes y con una diéresis perdida ([ortografía](analysis.md#spelling)). Un verbo con pronombres enclíticos se analiza como su verbo ([clíticos](analysis.md#clitics)), un token que el diccionario no tiene - un signo, un número, un nombre - [por reglas](analysis.md#rules), y una palabra desconocida en minúsculas se [adivina](analysis.md#guess). Un token que nada analiza - con un espacio o un carácter de control, una palabra en minúsculas sin palabras del diccionario con su terminación como `qzxw` - no tiene análisis. El modelo de palabras desconocidas se lee con la primera palabra adivinada, en un milisegundo y medio.
 
 | Parámetro | Tipo | Por defecto | Descripción |
 | :-------- | :--- | :---------- | :---------- |
@@ -263,7 +263,7 @@ Excepciones:
 is_known(word)
 ```
 
-Si el diccionario tiene la forma de palabra, tal como está escrita o como un verbo del diccionario con clíticos; como en `analyze`, las mayúsculas y las tildes perdidas no importan. Los tokens analizados por reglas, las palabras estimadas, las grafías coloquiales que solo las reglas leen como palabras del diccionario (`trabajao`, [Análisis de palabras](analysis.md#spelling)) y una forma personal con un enclítico sin tilde (`quedose`, [Análisis de palabras](analysis.md#clitics)) no están en el diccionario.
+Si el diccionario tiene la forma de palabra, tal como está escrita o como un verbo del diccionario con clíticos; como en `analyze`, las mayúsculas y las tildes perdidas no importan. Los tokens analizados por reglas, las palabras adivinadas, las grafías coloquiales que solo las reglas leen como palabras del diccionario (`trabajao`, [Análisis de palabras](analysis.md#spelling)) y una forma personal con un enclítico sin tilde (`quedose`, [Análisis de palabras](analysis.md#clitics)) no están en el diccionario.
 
 | Parámetro | Tipo | Por defecto | Descripción |
 | :-------- | :--- | :---------- | :---------- |

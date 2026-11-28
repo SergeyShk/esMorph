@@ -33,7 +33,7 @@ Un análisis es un objeto `Analysis` que devuelven los métodos `analyze` y `ana
 | `feats` | `dict[str, str]` | Rasgos de UD: `{"Gender": "Fem", "Number": "Plur"}`; un diccionario nuevo cada vez, cambiarlo no cambia el análisis |
 | `prob` | `float` | Parte del análisis entre los análisis de la palabra; la suma de todos es 1. En [`analyze_sentence`](analyzer.md#analyze_sentence) - la puntuación del modelo de contexto en la oración |
 | `words` | `tuple[str, ...]` | Palabras del token: un verbo y sus clíticos, las palabras de una contracción (`del`, `al`, la antigua `desta`), un número y su signo o unidad (`60%`), una unidad y su número (`km.24`) o la propia palabra; el análisis describe la primera |
-| `source` | `str` | De dónde viene el análisis: `"dictionary"` - la forma está en el diccionario, `"clitics"` - un verbo del diccionario con [clíticos](#clitics), `"rule"` - un [análisis por regla](#rules), `"guess"` - un [análisis estimado](#guess) de una palabra desconocida |
+| `source` | `str` | De dónde viene el análisis: `"dictionary"` - la forma está en el diccionario, `"clitics"` - un verbo del diccionario con [clíticos](#clitics), `"rule"` - un [análisis por regla](#rules), `"guess"` - un [análisis adivinado](#guess) de una palabra desconocida |
 | `diminutive_of` | `str \| None` | La palabra de la que el lema es un [diminutivo](#diminutives): `casa` para `casitas`; `None` para las demás palabras |
 
 ## Categorías y rasgos { #ud }
@@ -178,14 +178,14 @@ Una palabra con mayúscula que el diccionario conoce también puede ser un nombr
 
 ## Palabras desconocidas { #guess }
 
-Una palabra en minúsculas que ni el diccionario ni las reglas conocen recibe análisis estimados, con `source` igual a `"guess"`:
+Una palabra en minúsculas que ni el diccionario ni las reglas conocen recibe análisis adivinados, con `source` igual a `"guess"`:
 
 - una palabra con guion se analiza por su última parte de una clase abierta o un numeral: `palestino-israelíes` es una forma de `palestino-israelí`;
 - una palabra con un prefijo conocido se analiza por la palabra del diccionario sin él, de cuatro letras al menos tras un prefijo de tres: `supergallos` es una forma de `supergallo`, `sobreandan` de `sobreandar`;
-- un verbo con clíticos se analiza por su gerundio estimado, o por su infinitivo estimado ante `se` o un clítico de tercera persona: `autogenerarse` es `autogenerar` + `se`;
+- un verbo con clíticos se analiza por su gerundio adivinado, o por su infinitivo adivinado ante `se` o un clítico de tercera persona: `autogenerarse` es `autogenerar` + `se`;
 - cualquier otra palabra se analiza por las formas y la flexión de las palabras del diccionario con las mismas terminaciones de hasta cinco letras, entre las que elige un modelo que lee las letras de la palabra: aprendió de las palabras del diccionario cómo termina una palabra de cada categoría y flexión, y prefiere los rasgos que los treebanks tienen con más frecuencia; una palabra en `-ísimo` es un adjetivo de `Degree=Abs`: `esbeltísima` es una forma de `esbeltísimo`.
 
-Una palabra estimada tiene sus formas, también estimadas: `forms()` e `inflect()` funcionan como con una palabra del diccionario. `is_known` sigue siendo falso para ella.
+Una palabra adivinada tiene sus formas, también adivinadas: `forms()` e `inflect()` funcionan como con una palabra del diccionario. `is_known` sigue siendo falso para ella.
 
 === "Código"
 

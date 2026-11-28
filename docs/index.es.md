@@ -55,7 +55,7 @@
 
     ---
 
-    El modelo de contexto que elige el análisis según la oración y el modelo de paradigmas que estima las palabras desconocidas
+    El modelo de contexto que elige el análisis según la oración y el modelo de paradigmas que adivina las palabras desconocidas
 
     [:octicons-arrow-right-24: Modelos](models.md)
 
@@ -71,7 +71,7 @@
 
 ## Cómo funciona
 
-El diccionario da todos los análisis de cada palabra con su frecuencia, y un pequeño modelo de contexto elige el análisis por las palabras vecinas; una palabra desconocida se estima con otro pequeño modelo ([Modelos](models.md)):
+El diccionario da todos los análisis de cada palabra con su frecuencia, y un pequeño modelo de contexto elige el análisis por las palabras vecinas; una palabra desconocida se adivina con otro pequeño modelo ([Modelos](models.md)):
 
 ![Los análisis del diccionario para «Ella vino ayer.» y la elección del modelo de contexto](img/pipeline.es.svg)
 
@@ -110,7 +110,7 @@ Los paquetes precompilados, la compilación desde el código fuente y el crate d
 
 ??? note "Estructura del proyecto"
 
-    *   **crates/esmorph** - el núcleo del analizador en Rust: formato del diccionario, construcción, análisis, reglas, estimación y flexión
+    *   **crates/esmorph** - el núcleo del analizador en Rust: formato del diccionario, construcción, análisis, reglas, adivinación y flexión
     *   **crates/esmorph-build** - la construcción del diccionario a partir de la exportación de Wiktionary y los recuentos de los treebanks
     *   **crates/esmorph-dict-es** - el crate con el diccionario para `esmorph` en crates.io
     *   **crates/esmorph-py** - el módulo de Python `esmorph._esmorph` sobre PyO3

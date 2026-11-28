@@ -1,6 +1,6 @@
 # Modelos
 
-esMorph busca los análisis de una palabra en su diccionario y usa dos pequeñas redes neuronales: el modelo de contexto elige el análisis de una palabra según su oración, y el modelo de paradigmas estima los análisis de una palabra que el diccionario no tiene. Los dos funcionan en el núcleo de Rust sin otras bibliotecas, y sus pesos son secciones del archivo del diccionario.
+esMorph busca los análisis de una palabra en su diccionario y usa dos pequeñas redes neuronales: el modelo de contexto elige el análisis de una palabra según su oración, y el modelo de paradigmas adivina los análisis de una palabra que el diccionario no tiene. Los dos funcionan en el núcleo de Rust sin otras bibliotecas, y sus pesos son secciones del archivo del diccionario.
 
 ## Modelo de contexto { #context }
 
@@ -16,7 +16,7 @@ El modelo aprendió con las partes de entrenamiento de AnCora (todos los rasgos 
 
 ## Modelo de paradigmas { #paradigm }
 
-Una palabra en minúsculas que el diccionario no tiene se [estima](analysis.md#guess) por las palabras del diccionario con las mismas terminaciones: sus formas y tablas de flexión son sus candidatos. El modelo lee las letras de la palabra desde el final y puntúa cada candidato según su etiqueta, los sufijos de su lema y de su forma, la longitud de su terminación y cuántas palabras del diccionario la tienen. Aprendió de las palabras del propio diccionario, cada una estimada como si el diccionario no la tuviera, y prefiere los rasgos que tienen con más frecuencia las palabras de los treebanks que el diccionario no tiene.
+Una palabra en minúsculas que el diccionario no tiene se [adivina](analysis.md#guess) por las palabras del diccionario con las mismas terminaciones: sus formas y tablas de flexión son sus candidatos. El modelo lee las letras de la palabra desde el final y puntúa cada candidato según su etiqueta, los sufijos de su lema y de su forma, la longitud de su terminación y cuántas palabras del diccionario la tienen. Aprendió de las palabras del propio diccionario, cada una adivinada como si el diccionario no la tuviera, y prefiere los rasgos que tienen con más frecuencia las palabras de los treebanks que el diccionario no tiene.
 
 ![El modelo de paradigmas: de las letras de una palabra y sus candidatos a las probabilidades de las formas](img/paradigm.es.svg)
 

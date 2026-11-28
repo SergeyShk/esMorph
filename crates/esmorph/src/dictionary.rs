@@ -2399,8 +2399,9 @@ fn lower_case_word(token: &str, analyses: &[Analysis], opening: bool) -> Option<
 }
 
 /// A query in the terms of the dictionary: invisible characters are dropped, a combining mark
-/// joins its letter, a hyphen of Unicode is the hyphen-minus and a ligature of a PDF its letters
-/// (`ﬁn` is `fin`). Tokens of a text keep them
+/// joins its letter (also the dotless `ı` that a PDF of LaTeX gives an accented `i`), a hyphen of
+/// Unicode is the hyphen-minus and a ligature of a PDF its letters (`ﬁn` is `fin`). Tokens of a
+/// text keep them
 fn normalized(word: &str) -> Cow<'_, str> {
     if word.is_ascii()
         || !word.chars().any(|c| {
@@ -2473,6 +2474,7 @@ fn combined(base: char, mark: char) -> Option<char> {
             ('a', 'á'),
             ('e', 'é'),
             ('i', 'í'),
+            ('ı', 'í'),
             ('o', 'ó'),
             ('u', 'ú'),
             ('A', 'Á'),
@@ -4061,6 +4063,8 @@ pub(crate) mod tests {
         // A ligature of a PDF
         assert_eq!(normalized("\u{FB01}n"), "fin");
         assert_eq!(normalized("a\u{FB03}cio\u{FB06}"), "afficiost");
+        // The dotless i with an acute of a PDF of LaTeX
+        assert_eq!(normalized("magn\u{131}\u{301}\u{FB01}co"), "magnífico");
         // A mark on a letter that does not take it
         assert!(dictionary.analyze("cas\u{301}a").is_empty());
         assert_eq!(normalized("casa"), Cow::Borrowed("casa"));
