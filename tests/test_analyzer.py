@@ -1105,14 +1105,12 @@ def test_analyze_sentence(morph):
         ("Habló con P. Pérez .", 2, ("P.", "PROPN")),
         ("J. D. Salinger escribió .", 1, ("D.", "PROPN")),
         # A participle after `haber` but `hay`, a verb after `lo` and after `la` before a masculine
-        # noun, `ir` before `y` and a finite verb
+        # noun
         ("Nadie sabe cuánto habrá costado .", 4, ("costar", "VERB")),
         ("Nadie sabe cuánto habrá costado .", 3, ("haber", "AUX")),
         ("Hay partido hoy .", 1, ("partido", "NOUN")),
         ("Yo la amo .", 2, ("amar", "VERB")),
         ("Te lo juro y lo mato .", 5, ("matar", "VERB")),
-        ("Y fué y tomó a la criatura .", 1, ("ir", "VERB")),
-        ("Fue y será .", 0, ("ser", "AUX")),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):

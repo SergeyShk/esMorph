@@ -133,7 +133,7 @@ The analyses of the tokens of a sentence, as [`analyze`](#analyze) gives them, o
 - a form of `ser` and `ir` is `ir`:
     - after a reflexive clitic, unless a predicate follows, and before `de` if the clitic agrees with the form (`se fue`, `se fue de casa`, but `me fue muy difícil`, `me fue de gran ayuda`);
     - before `a` (`á` in older writing) and its goal, unless a prepositional or an adverbial phrase, an hour or `al` with an infinitive follows (`fue a casa`, but `fue a partir de 1990`, `fue al principio`, `fue a las cinco`, `fue al ver`);
-    - before a gerund (`fue cayendo`) and before `y` and a finite verb that is no `ser` (`fue y tomó`, but `fue y será`);
+    - before a gerund (`fue cayendo`);
     - not when the model reads the adverb `fuera` after a verb, a preposition or an adverb (`echó fuera a los intrusos`);
 - a word after a clitic, the negation, `tú` or `yo` is a verb (`que te vayas`, `no vayas`, `yo bebo`), though not after a preposition (`punto de no retorno`), nor a capitalized name after `no` (`y no Lima`), nor after `tú` or `yo` that follows a verb (`¿has visto tú cosa igual?`); after a clitic so is an adverb, an adjective or a participle (`se acerca`, `te quedas`, `me visto`), and after `le`, `les`, `la` and `lo` a plural noun that may be a verb (`le faltas`), and after `lo` and `la` a noun that the article cannot take and that may be a verb: `lo` takes no noun and `la` no masculine one (`lo mato`, `yo la amo`, but `lo presente`);
 - a word right after a form of `haber` but `hay` that the model reads as a noun or an adjective is the participle of a compound tense, and `haber` before it the auxiliary (`habrá costado`, `hubiera estado`, but `hay partido`);

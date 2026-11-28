@@ -113,7 +113,8 @@ const PERSONAL_CLITICS: [(&str, &str, &str); 4] = [
     ("os", "2", "Plur"),
 ];
 /// Verbs that take the person of a clitic as a dative with no direct object: of the kind of
-/// `gustar`, of saying and giving, and intransitive ones (`me parece`, `me dijo`, `me es imposible`)
+/// `gustar`, of saying and giving, and intransitive ones (`me parece`, `me dijo`, `me es
+/// imposible`)
 const DATIVE_VERBS: [&str; 37] = [
     "apetecer",
     "bastar",
@@ -251,10 +252,10 @@ impl Dictionary {
 
     /// An article before a finite verb is the clitic pronoun: `no la descubras`, `¿dónde las has
     /// puesto?`, and so is `la` or `lo` before a plural noun that may be a finite verb (`la ves`,
-    /// `lo preguntas`); after a preposition or a determiner it stays an article (`de la luthiere`), and
-    /// after a preposition, which no clitic follows, it is one even if the model reads a pronoun;
-    /// the neuter `lo` is a pronoun there (`de lo que`), and `hasta` and `según` may be an adverb
-    /// and a conjunction before a clitic (`hasta la engordan`, `según la he oído`)
+    /// `lo preguntas`); after a preposition or a determiner it stays an article (`de la luthiere`),
+    /// and after a preposition, which no clitic follows, it is one even if the model reads a
+    /// pronoun; the neuter `lo` is a pronoun there (`de lo que`), and `hasta` and `según` may be an
+    /// adverb and a conjunction before a clitic (`hasta la engordan`, `según la he oído`)
     fn article_clitic(
         &self,
         lower: &[String],
@@ -418,9 +419,9 @@ impl Dictionary {
 
     /// A clitic of the first or the second person before a verb is a dative when the verb has
     /// another object (`me lo dio`, `me dio el libro`, `me dijo que`, `me permitió entrar`), after
-    /// `se` (`se nos complicó`) and with a verb of DATIVE_VERBS, an accusative otherwise: `me miró`,
-    /// `te quiero mucho`, `nos atacan`; it is no reflexive when it does not agree with a finite verb:
-    /// `te quiero`
+    /// `se` (`se nos complicó`) and with a verb of DATIVE_VERBS, an accusative otherwise: `me
+    /// miró`, `te quiero mucho`, `nos atacan`; it is no reflexive when it does not agree with a
+    /// finite verb: `te quiero`
     fn clitic_case(
         &self,
         lower: &[String],
@@ -610,8 +611,7 @@ impl Dictionary {
     /// A form of `ser` and `ir` is `ir` after a reflexive clitic or with it as an enclitic but
     /// before a predicate (`se fue`, `me fui de casa`, `fuime`, not `me fue muy útil`), before `a`
     /// and its goal (`fue a casa`, `fueron a ver`, not `fue a partir de`, `fue al principio`, `fue
-    /// a las cinco`), before a gerund (`fue cayendo`) and before `y` and a finite verb (`fue y
-    /// tomó`)
+    /// a las cinco`) and before a gerund (`fue cayendo`)
     fn ser_ir(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
         let list = &sentence[at];
         let top = list.first()?;
@@ -662,10 +662,6 @@ impl Dictionary {
             && !(next == "al" && self.top_verb_form(sentence, at + 2, "Inf"))
             && (next == "al" || GOAL.contains(&self.top_pos(sentence, at + 2)));
         let gerund = self.top_verb_form(sentence, at + 1, "Ger");
-        // ... and before `y` and a finite verb that is no `ser`: `fue y tomó`, not `fue y será`
-        let and_verb = next == "y"
-            && self.top_pos(sentence, at + 2) == "VERB"
-            && self.top_verb_form(sentence, at + 2, "Fin");
         // The adverb `fuera` after a verb, a preposition or an adverb has no goal: `echó fuera a`
         let adverb = self.pos(top) == "ADV"
             && at > 0
@@ -673,7 +669,7 @@ impl Dictionary {
                 self.top_pos(sentence, at - 1),
                 "VERB" | "AUX" | "ADP" | "ADV"
             );
-        if !(after_clitic || ((goal || gerund || and_verb) && !adverb)) {
+        if !(after_clitic || ((goal || gerund) && !adverb)) {
             return None;
         }
         list.iter().position(|analysis| analysis.lemma == "ir")
@@ -948,9 +944,9 @@ impl Dictionary {
             .position(|analysis| analysis.source == Source::Rule && self.pos(analysis) == "PROPN")
     }
 
-    /// Shares of the verbs of a word by how often AnCora has them as verbs in all their forms, among
-    /// its verbs, if it is the form of several (`venga` of `venir` and `vengar`), empty otherwise;
-    /// by the probabilities of its analyses if the treebanks have none of them
+    /// Shares of the verbs of a word by how often AnCora has them as verbs in all their forms,
+    /// among its verbs, if it is the form of several (`venga` of `venir` and `vengar`), empty
+    /// otherwise; by the probabilities of its analyses if the treebanks have none of them
     pub(crate) fn verb_shares(&self, list: &[Analysis]) -> Vec<(String, f64)> {
         let verb = |analysis: &&Analysis| self.pos(analysis) == "VERB";
         let Some(first) = list.iter().find(verb) else {
@@ -994,8 +990,8 @@ impl Dictionary {
 
     /// The analysis of the frequent verb the model ranks highest when the model chose a finite form
     /// of a rare one: `aunque vengan` is `venir`, whose subjunctive is the present of `vengar`.
-    /// After a clitic, which no participle follows, a form of the same kind: `me visto` is `vestir`,
-    /// no participle of `ver`
+    /// After a clitic, which no participle follows, a form of the same kind: `me visto` is
+    /// `vestir`, no participle of `ver`
     fn frequent_lemma(
         &self,
         list: &[Analysis],
