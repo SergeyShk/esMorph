@@ -23,21 +23,21 @@
 <text x="540.0" y="388" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">50 000</text>
 <text x="305.0" y="412" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">tokens</text>
 <text x="16" y="195.0" transform="rotate(-90 16 195.0)" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">segundos</text>
-<polyline points="70.0,332.7 197.1,332.7 324.1,326.0 451.2,295.4 540.0,252.7" fill="none" stroke="#e53935" stroke-width="2"/>
-<circle cx="70.0" cy="332.7" r="4.5" fill="#e53935"/>
-<circle cx="197.1" cy="332.7" r="4.5" fill="#e53935"/>
-<circle cx="324.1" cy="326.0" r="4.5" fill="#e53935"/>
-<circle cx="451.2" cy="295.4" r="4.5" fill="#e53935"/>
-<circle cx="540.0" cy="252.7" r="4.5" fill="#e53935"/>
+<polyline points="70.0,331.5 197.1,330.7 324.1,325.3 451.2,297.1 540.0,253.7" fill="none" stroke="#e53935" stroke-width="2"/>
+<circle cx="70.0" cy="331.5" r="4.5" fill="#e53935"/>
+<circle cx="197.1" cy="330.7" r="4.5" fill="#e53935"/>
+<circle cx="324.1" cy="325.3" r="4.5" fill="#e53935"/>
+<circle cx="451.2" cy="297.1" r="4.5" fill="#e53935"/>
+<circle cx="540.0" cy="253.7" r="4.5" fill="#e53935"/>
 <line x1="556" y1="30" x2="580" y2="30" stroke="#e53935" stroke-width="2"/>
 <circle cx="568.0" cy="30.0" r="4.5" fill="#e53935"/>
 <text x="588" y="34" font-family="sans-serif" font-size="13" fill="#888">esMorph</text>
-<polyline points="70.0,317.8 197.1,315.8 324.1,296.8 451.2,245.6 540.0,200.6" fill="none" stroke="#e53935" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="70.0" cy="317.8" r="4.5" fill="#e53935"/>
-<circle cx="197.1" cy="315.8" r="4.5" fill="#e53935"/>
-<circle cx="324.1" cy="296.8" r="4.5" fill="#e53935"/>
-<circle cx="451.2" cy="245.6" r="4.5" fill="#e53935"/>
-<circle cx="540.0" cy="200.6" r="4.5" fill="#e53935"/>
+<polyline points="70.0,318.4 197.1,316.2 324.1,298.1 451.2,245.7 540.0,199.7" fill="none" stroke="#e53935" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="70.0" cy="318.4" r="4.5" fill="#e53935"/>
+<circle cx="197.1" cy="316.2" r="4.5" fill="#e53935"/>
+<circle cx="324.1" cy="298.1" r="4.5" fill="#e53935"/>
+<circle cx="451.2" cy="245.7" r="4.5" fill="#e53935"/>
+<circle cx="540.0" cy="199.7" r="4.5" fill="#e53935"/>
 <line x1="556" y1="52" x2="580" y2="52" stroke="#e53935" stroke-width="2" stroke-dasharray="6 4"/>
 <circle cx="568.0" cy="52.0" r="4.5" fill="#e53935"/>
 <text x="588" y="56" font-family="sans-serif" font-size="13" fill="#888">esMorph en contexto</text>
