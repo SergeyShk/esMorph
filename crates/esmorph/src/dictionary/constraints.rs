@@ -555,22 +555,34 @@ impl Dictionary {
     }
 
     /// `se` before an accusative clitic of the third person stands for `le`, a dative: `se lo
-    /// di`, `se la explicó`, as the enclitic of `díselo`
+    /// di`, `se la explicó`, as the enclitic of `díselo`; reflexive as in the treebanks unless the
+    /// finite verb after the clitics is of the first or the second person (`se lo di`)
     fn se_dative(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
         let list = &sentence[at];
         if lower[at] != "se"
             || self.pos(list.first()?) != "PRON"
-            || self.has(&list[0], "Case", "Dat")
             || !(lower.get(at + 1)).is_some_and(|next| ARTICLE_CLITICS.contains(&next.as_str()))
             || self.top_pos(sentence, at + 1) != "PRON"
         {
             return None;
         }
-        list.iter().position(|analysis| {
+        let verb = (at + 1..sentence.len())
+            .find(|&next| !ARTICLE_CLITICS.contains(&lower[next].as_str()))
+            .and_then(|next| sentence[next].first());
+        let reflexive = !verb.is_some_and(|verb| {
+            matches!(self.pos(verb), "VERB" | "AUX")
+                && self.has(verb, "VerbForm", "Fin")
+                && (self.has(verb, "Person", "1") || self.has(verb, "Person", "2"))
+        });
+        let dative = |analysis: &Analysis| {
             self.pos(analysis) == "PRON"
                 && self.has(analysis, "Case", "Dat")
-                && self.has(analysis, "Reflex", "Yes")
-        })
+                && self.has(analysis, "Reflex", "Yes") == reflexive
+        };
+        if dative(&list[0]) {
+            return None;
+        }
+        list.iter().position(dative)
     }
 
     /// The case of a clitic of the first or the second person after a verb in one token and

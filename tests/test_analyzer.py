@@ -1179,9 +1179,19 @@ def test_case_of_clitics_by_the_verb(morph, words, at, case):
 
 
 def test_se_before_a_clitic_of_the_third_person_is_the_dative(morph):
-    for words in ["Se lo di .", "Se lo expliqué ayer ."]:
+    # ... reflexive as in the treebanks, but not before a verb of the first or the second person
+    for words, reflex in [
+        ("Se lo di .", None),
+        ("Se lo expliqué ayer .", None),
+        ("Se lo dio su madre .", "Yes"),
+    ]:
         feats = morph.analyze_sentence(words.split())[0][0].feats
-        assert (feats.get("Case"), feats.get("Reflex")) == ("Dat", "Yes"), words
+        assert (feats.get("Case"), feats.get("Reflex")) == ("Dat", reflex), words
+
+
+def test_acronym_of_the_dictionary_in_capitals_keeps_abbr(morph):
+    iva = morph.analyze_sentence("JUPPÉ SUBIÓ EL IVA EN UN PUNTO .".split())[3][0]
+    assert (iva.pos, iva.feats) == ("PROPN", {"Abbr": "Yes"})
 
 
 def test_no_verb_after_la_of_a_noun_in_the_singular_or_lo_after_a_preposition(morph):

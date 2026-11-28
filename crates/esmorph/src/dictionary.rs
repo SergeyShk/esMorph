@@ -532,7 +532,8 @@ impl Dictionary {
     /// other accents (`perdío` is `perdido`, not `perdió`). A token that is none of these and
     /// splits as a finite form stressed on its last syllable with an enclitic without an accent is
     /// first of all that verb (`quedose`), with a capital letter a name first unless the enclitic is
-    /// `se`, `me` or `le` (`Vase`). A token that is none
+    /// `se`, `me` or `le` (`Vase`). A lowercase word without a period that the dictionary has only
+    /// with one is that abbreviation (`etc` is `etc.`). A token that is none
     /// of these gets the analyses of the rules:
     /// punctuation, a symbol, a number, an ordinal number in digits, a Roman numeral, a name with a
     /// capital letter, an address, an abbreviation. A lowercase word that is none of these is
@@ -1102,10 +1103,11 @@ impl Dictionary {
             .zip(parts)
             .zip(&caps)
         {
-            // In a sentence in capitals the capitals of a name are no sign of an acronym: `DON`
+            // In a sentence in capitals the capitals of a name are no sign of an acronym (`DON`),
+            // while an acronym of the dictionary stays one (`EL IVA`)
             if caps {
                 for (list, word) in sentence.iter_mut().zip(words.iter()) {
-                    if word.as_ref().contains('.') {
+                    if word.as_ref().contains('.') || self.abbreviation(list) {
                         continue;
                     }
                     for analysis in list.iter_mut().filter(|a| a.source == Source::Rule) {
