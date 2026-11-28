@@ -865,6 +865,10 @@ def test_abbreviations(morph):
     # In a sentence in capitals the capitals of a name are no sign of an acronym
     don = morph.analyze_sentence(["DON", "ARÍSTIDES", "BALAGUER", "."])[0][0]
     assert don.pos == "PROPN" and "Abbr" not in don.feats
+    # An abbreviation whose last period went to the end of the sentence
+    assert summary(morph, "etc")[0][:4] == ("etc.", "etc.", "ADV", {"Abbr": "Yes"})
+    for token in ["EE.UU", "a.C"]:
+        assert summary(morph, token) == [(token, token, "PROPN", {"Abbr": "Yes"}, "rule")], token
 
 
 def test_names_have_no_features(morph):
@@ -1118,6 +1122,8 @@ def test_analyze_sentence(morph):
         ("Llegó D.ª María .", 1, ("doña", "NOUN")),
         ("El Sr. D. Adolfo llegó .", 1, ("señor", "NOUN")),
         ("Fr. Luis de León escribió .", 0, ("fray", "NOUN")),
+        ("El Excmo. Sr. Presidente llegó .", 2, ("señor", "NOUN")),
+        ("EL SR. GARCÍA LLEGÓ AYER .", 1, ("señor", "NOUN")),
         # ... but no abbreviation of a word that is no title
         ("Sugiere el Ing. Germán González .", 2, ("Ing.", "PROPN")),
         ("Ver Cap. II .", 1, ("Cap.", "PROPN")),

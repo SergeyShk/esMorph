@@ -209,7 +209,7 @@ impl Dictionary {
         for at in 0..sentence.len() {
             let chosen = self
                 .capitals_word(&sentence[at], caps)
-                .or_else(|| self.title(words, sentence, at))
+                .or_else(|| self.title(words, sentence, at, caps))
                 .or_else(|| clitic_homonym(&lower[at], &sentence[at]))
                 .or_else(|| self.article_clitic(&lower, sentence, at))
                 .or_else(|| self.infinitive(sentence, at))
@@ -366,14 +366,21 @@ impl Dictionary {
     /// López` is `doctora`, `D.ª María` is `doña`, but `Cap. II` and `Ing. González` stay; an
     /// abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is one after
     /// another (`J. D. Salinger`)
-    fn title(&self, words: &[&str], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+    fn title(
+        &self,
+        words: &[&str],
+        sentence: &[Vec<Analysis>],
+        at: usize,
+        caps: bool,
+    ) -> Option<usize> {
+        let capital = |word: &str| caps || word.chars().next().is_some_and(char::is_uppercase);
         let list = &sentence[at];
         let top = list.first()?;
         let word = words[at];
         if top.source != Source::Rule
             || self.pos(top) != "PROPN"
             || !(word.contains('.') && rules::abbreviated(word))
-            || !word.chars().next().is_some_and(char::is_uppercase)
+            || !capital(word)
             || word.chars().filter(|c| c.is_alphabetic()).count() < 2
         {
             return None;
@@ -384,10 +391,13 @@ impl Dictionary {
         if let Some(pronoun) = list.iter().position(|analysis| known(analysis, "PRON")) {
             return Some(pronoun);
         }
-        let before_name = (words.get(at + 1).and_then(|next| next.chars().next()))
-            .is_some_and(char::is_uppercase);
-        let after_initial =
-            at > 0 && words[at - 1].ends_with('.') && self.top_pos(sentence, at - 1) == "PROPN";
+        let before_name = (words.get(at + 1)).is_some_and(|next| {
+            next.chars().next().is_some_and(char::is_alphabetic) && capital(next)
+        });
+        let after_initial = at > 0
+            && words[at - 1].ends_with('.')
+            && words[at - 1].chars().filter(|c| c.is_alphabetic()).count() == 1
+            && self.top_pos(sentence, at - 1) == "PROPN";
         if !before_name || after_initial {
             return None;
         }

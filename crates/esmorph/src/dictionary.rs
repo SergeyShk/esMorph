@@ -543,7 +543,7 @@ impl Dictionary {
         // An acronym of the dictionary is one in capitals: `ONU`, but not `Sao` or `okey`
         if !word.contains('.') && word.chars().any(char::is_lowercase) {
             for analysis in &mut analyses {
-                if analysis.source == Source::Dictionary {
+                if analysis.source == Source::Dictionary && !analysis.word.contains('.') {
                     analysis.ud =
                         (self.plain.get(usize::from(analysis.ud)).copied()).unwrap_or(analysis.ud);
                 }
@@ -652,6 +652,16 @@ impl Dictionary {
             for analysis in &mut analyses {
                 analysis.prob /= total;
             }
+        }
+        // An abbreviation whose last period the segmenter took for the end of a sentence: `etc`
+        // is `etc.`
+        if analyses.is_empty()
+            && !word.ends_with('.')
+            && word.chars().all(|c| c.is_alphabetic() || c == '.')
+            && !upper
+            && (word.contains('.') || word.chars().count() >= 3)
+        {
+            analyses = self.found(&format!("{word}."));
         }
         // The accent of a participle without its `d` is no lost one: `perdío` is `perdido`, not
         // `perdió`, `marío` is `marido`, not `Mario`; a word of only the extra source is no
