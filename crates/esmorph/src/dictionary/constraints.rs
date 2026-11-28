@@ -364,8 +364,9 @@ impl Dictionary {
     /// letter is the pronoun the dictionary has (`Ud.`, `Vd.`), and before a capitalized word the
     /// noun of a title of TITLES: `el Sr. García` and `el Sr. D. Adolfo` are `señor`, `la Dra.
     /// López` is `doctora`, `D.ª María` is `doña`, but `Cap. II` and `Ing. González` stay; an
-    /// abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is one after
-    /// another (`J. D. Salinger`)
+    /// abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is one after an
+    /// initial (`J. D. Salinger`, but `el Excmo. Sr. Presidente`); in a sentence in capitals every
+    /// word counts as capitalized (`EL SR. GARCÍA`)
     fn title(
         &self,
         words: &[&str],
