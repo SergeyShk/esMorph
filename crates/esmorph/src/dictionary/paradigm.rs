@@ -152,8 +152,10 @@ impl Paradigms {
         let mut tags = vec![0.0; ud.len() * width];
         for (number, tag) in ud.iter().enumerate() {
             let row = &mut tags[number * width..(number + 1) * width];
-            let keys = std::iter::once(format!("P={}", tag.pos()))
-                .chain(tag.feats().map(|(name, value)| format!("F={name}={value}")));
+            let keys = std::iter::once(format!("P={}", tag.pos())).chain(
+                tag.model_feats()
+                    .map(|(name, value)| format!("F={name}={value}")),
+            );
             for key in keys {
                 if let Some(&key) = model.keys.get(&key) {
                     add(row, model.key.row(key as usize));

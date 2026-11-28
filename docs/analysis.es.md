@@ -45,10 +45,11 @@ Las categorías gramaticales, los rasgos y los lemas siguen las directrices de [
 - un participio es un verbo con el infinitivo como lema (`VerbForm=Part`, `Tense=Past`) y un adjetivo con el masculino singular como lema (`VerbForm=Part` sin `Tense`);
 - los verbos no llevan `-se` en el lema: `quejarse` es `quejar` con el clítico `se`;
 - las formas antiguas y no estándar de un verbo son sus variantes: `trujo` es `traer`, `vido` es `ver`, `habemos` es `haber`;
-- el condicional y el imperativo no tienen `Tense`; un nombre propio no tiene rasgos, y su lema lleva mayúscula: `madrid` y `Madrid` son `Madrid`, `PSOE` sigue siendo `PSOE`;
+- el condicional y el imperativo no tienen `Tense`; un nombre propio no tiene más rasgo que `Abbr`, y su lema lleva mayúscula: `madrid` y `Madrid` son `Madrid`, `PSOE` sigue siendo `PSOE`;
+- una abreviatura tiene `Abbr=Yes`, como en las guías de UD: una palabra con punto (`Sr.`, `pág.`, `etc.`, `EE.UU.`, `D.ª`), una sigla del diccionario (`ONU`, `DNI`), una inicial (`W.`) y una palabra de hasta cuatro mayúsculas como nombre (`XYZ`, `ETA`); AnCora y COSER no tienen `Abbr`, y una palabra adivinada tampoco lo tiene;
 - un adjetivo en `-ísimo` es su propio lema con `Degree=Abs`.
 
-Si la categoría de una palabra depende del contexto, la palabra tiene ambos análisis: `que` es `PRON` y `SCONJ`, `la` es `DET` y `PRON`, un participio es `VERB` y `ADJ`. Rasgos: género, número, persona, tiempo, modo, forma verbal, grado, negación (`Polarity=Neg` de `no`), definitud (`Definite`), el tipo de pronombre o de determinante (`PronType`), la posesión (`Poss`), la reflexividad (`Reflex`), el caso de los pronombres personales (`Case`) y si van tras una preposición (`PrepCase`), la cortesía (`Polite=Form` de `usted`), el tipo de numeral (`NumType`) y cómo se escribe (`NumForm`), y la clase de un signo de puntuación (`PunctType`, `PunctSide`).
+Si la categoría de una palabra depende del contexto, la palabra tiene ambos análisis: `que` es `PRON` y `SCONJ`, `la` es `DET` y `PRON`, un participio es `VERB` y `ADJ`. Rasgos: género, número, persona, tiempo, modo, forma verbal, grado, negación (`Polarity=Neg` de `no`), definitud (`Definite`), el tipo de pronombre o de determinante (`PronType`), la posesión (`Poss`), la reflexividad (`Reflex`), el caso de los pronombres personales (`Case`) y si van tras una preposición (`PrepCase`), la cortesía (`Polite=Form` de `usted`), una abreviatura (`Abbr=Yes`), el tipo de numeral (`NumType`) y cómo se escribe (`NumForm`), y la clase de un signo de puntuación (`PunctType`, `PunctSide`).
 
 ## Orden de los análisis { #order }
 

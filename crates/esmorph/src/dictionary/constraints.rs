@@ -182,6 +182,7 @@ impl Dictionary {
         for at in 0..sentence.len() {
             let chosen = self
                 .capitals_word(&sentence[at], caps)
+                .or_else(|| self.title(words, sentence, at))
                 .or_else(|| clitic_homonym(&lower[at], &sentence[at]))
                 .or_else(|| self.article_clitic(&lower, sentence, at))
                 .or_else(|| self.infinitive(sentence, at))
@@ -325,6 +326,41 @@ impl Dictionary {
         list.iter()
             .position(|analysis| analysis.source != Source::Rule)
             .filter(|&at| list[at].prob >= CAPITALS_SHARE)
+    }
+
+    /// A capitalized abbreviation of the dictionary that the model reads as a name by its capital
+    /// letter is the pronoun the dictionary has (`Ud.`, `Vd.`), and before a capitalized word the
+    /// noun of a title with its full lemma: `el Sr. García` is `señor`, `la Dra. López` is
+    /// `doctora`; an abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is
+    /// one after another (`J. D. Salinger`)
+    fn title(&self, words: &[&str], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+        let list = &sentence[at];
+        let top = list.first()?;
+        let word = words[at];
+        if top.source != Source::Rule
+            || self.pos(top) != "PROPN"
+            || !word.ends_with('.')
+            || !word.chars().next().is_some_and(char::is_uppercase)
+            || word.chars().filter(|c| c.is_alphabetic()).count() < 2
+        {
+            return None;
+        }
+        let known = |analysis: &Analysis, pos: &str| {
+            analysis.source == Source::Dictionary && self.pos(analysis) == pos
+        };
+        if let Some(pronoun) = list.iter().position(|analysis| known(analysis, "PRON")) {
+            return Some(pronoun);
+        }
+        let before_name = (words.get(at + 1).and_then(|next| next.chars().next()))
+            .is_some_and(char::is_uppercase);
+        let after_initial =
+            at > 0 && words[at - 1].ends_with('.') && self.top_pos(sentence, at - 1) == "PROPN";
+        if !before_name || after_initial {
+            return None;
+        }
+        (list.iter())
+            .position(|analysis| known(analysis, "NOUN") && !analysis.lemma.contains('.'))
+            .or_else(|| list.iter().position(|analysis| known(analysis, "NOUN")))
     }
 
     /// A verb of MODALS is an auxiliary when an infinitive follows it and a full verb otherwise,

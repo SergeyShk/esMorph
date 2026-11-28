@@ -68,6 +68,8 @@ MIN_LENGTH = 3
 MAX_LENGTH = 64
 MAX_ENDING = 5
 NUMERIC = 3
+# Features of the dictionary that the model does not read, as `UdTag::model_feats` of the analyzer
+LEXICAL = {"Abbr"}
 
 
 def chars_of(word: str) -> str:
@@ -77,7 +79,9 @@ def chars_of(word: str) -> str:
 
 def tag_keys(pos: str, feats: list[tuple[str, str]]) -> list[str]:
     """Keys of the features of a UD tag: the part of speech and every feature"""
-    return [f"P={pos}"] + [f"F={name}={value}" for name, value in sorted(feats)]
+    return [f"P={pos}"] + [
+        f"F={name}={value}" for name, value in sorted(feats) if name not in LEXICAL
+    ]
 
 
 def examples_in(f: dict[str, np.ndarray]) -> int:

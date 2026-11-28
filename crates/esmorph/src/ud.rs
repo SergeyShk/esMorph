@@ -44,6 +44,12 @@ impl<'d> UdTag<'d> {
             .map(move |&[name, value]| (self.string(name), self.string(value)))
     }
 
+    /// Features the models read, `feats` without `Abbr`: the dictionary knows abbreviations, the
+    /// models choose between their analyses as between those of other words
+    pub(crate) fn model_feats(self) -> impl Iterator<Item = (&'d str, &'d str)> {
+        self.feats().filter(|&(name, _)| name != "Abbr")
+    }
+
     /// Numbers of the names of the features in the strings of the tags
     pub(crate) fn feat_names(self) -> impl Iterator<Item = u16> + 'd {
         (self.feat_numbers().as_chunks::<2>().0.iter()).map(|&[name, _]| name)

@@ -188,6 +188,10 @@ pub struct Dictionary {
     gender_number: [Option<u16>; 2],
     /// Tags of the analyses by rules; `None` if the table of tags has no room for them
     rule_tags: Option<RuleTags>,
+    /// The tag of every noun with `Abbr=Yes`, by the number of its tag; another tag is itself
+    abbreviated: Arc<[u16]>,
+    /// The tag of every tag with `Abbr=Yes` without it, for a guessed word; another tag is itself
+    plain: Arc<[u16]>,
     /// Made on the first annotation and shared by the copies
     feats: Arc<BuildOnce<TagFeats>>,
     /// The context model, read on the first analysis of a sentence and shared by the copies
@@ -366,6 +370,8 @@ impl Dictionary {
             nominal: Vec::new(),
             gender_number: [None; 2],
             rule_tags: None,
+            abbreviated: Arc::default(),
+            plain: Arc::default(),
             feats: Arc::default(),
             context: Arc::default(),
             paradigms: Arc::default(),
@@ -394,6 +400,8 @@ impl Dictionary {
             .checked_add(dictionary.check_variants()?)
             .ok_or_else(|| Error::Format("wrong number of word forms".into()))?;
         dictionary.rule_tags = RuleTags::add(&mut dictionary.ud);
+        dictionary.abbreviated = abbreviated_nouns(&mut dictionary.ud).into();
+        dictionary.plain = plain_tags(&mut dictionary.ud).into();
         dictionary.names = (dictionary.ud.iter())
             .map(|tag| tag.pos() == "PROPN")
             .collect();
@@ -613,10 +621,16 @@ impl Dictionary {
             {
                 return Vec::new();
             }
+            // ... and a noun of it is an abbreviation: `Abbr=Yes`
             analyses = (known.into_iter())
                 .filter(|analysis| {
                     (self.ud.get(analysis.ud))
                         .is_some_and(|tag| matches!(tag.pos(), "NOUN" | "SYM"))
+                })
+                .map(|analysis| Analysis {
+                    ud: (self.abbreviated.get(usize::from(analysis.ud)).copied())
+                        .unwrap_or(analysis.ud),
+                    ..analysis
                 })
                 .collect();
             let total: f64 = analyses.iter().map(|analysis| analysis.prob).sum();
@@ -825,7 +839,7 @@ impl Dictionary {
             .map(|(lemma, rule, share)| Analysis {
                 word: token.to_owned(),
                 lemma,
-                ud: tags.number(rule),
+                ud: tags.number(rule, token),
                 prob: share,
                 source: Source::Rule,
                 entry: None,
@@ -928,7 +942,7 @@ impl Dictionary {
                 Analysis {
                     word: token.to_owned(),
                     lemma: token.to_owned(),
-                    ud: tags.number(rule),
+                    ud: tags.number(rule, token),
                     prob: share,
                     source: Source::Rule,
                     entry: None,
@@ -2270,6 +2284,61 @@ fn standard_word(token: &str, analyses: &[Analysis], opening: bool) -> Option<St
     let mut chars = word.chars();
     let initial = chars.next()?;
     Some(initial.to_uppercase().chain(chars).collect())
+}
+
+/// A part of speech and features in CoNLL-U order
+type OwnedTag = (String, Vec<(String, String)>);
+
+/// The number of the twin of every tag of `ud` by `twin`, added when missing; a tag without one, a
+/// tag with labels and one the full table has no room for stay themselves
+fn twin_tags(
+    ud: &mut UdTags,
+    twin: impl Fn(&str, &[(String, String)]) -> Option<OwnedTag>,
+) -> Vec<u16> {
+    let twins: Vec<(usize, OwnedTag)> = (ud.iter().enumerate())
+        .filter(|(_, tag)| tag.labels().len() == 0)
+        .filter_map(|(number, tag)| {
+            let feats: Vec<(String, String)> = (tag.feats())
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect();
+            Some((number, twin(tag.pos(), &feats)?))
+        })
+        .collect();
+    let mut numbers: Vec<u16> = (0..ud.len()).map(|number| number as u16).collect();
+    for (number, (pos, feats)) in twins {
+        let feats: Vec<(&str, &str)> = (feats.iter())
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        if let Some(found) = ud.find_or_add(&pos, &feats) {
+            numbers[number] = found;
+        }
+    }
+    numbers
+}
+
+/// The tag with `Abbr=Yes` of every noun of `ud` without it
+fn abbreviated_nouns(ud: &mut UdTags) -> Vec<u16> {
+    twin_tags(ud, |pos, feats| {
+        if pos != "NOUN" || feats.iter().any(|(name, _)| name == "Abbr") {
+            return None;
+        }
+        let mut feats = feats.to_vec();
+        feats.push(("Abbr".to_owned(), "Yes".to_owned()));
+        // In the order of CoNLL-U: by name without regard to case
+        feats.sort_by_key(|(name, _)| name.to_lowercase());
+        Some((pos.to_owned(), feats))
+    })
+}
+
+/// The tag without `Abbr` of every tag of `ud` with it
+fn plain_tags(ud: &mut UdTags) -> Vec<u16> {
+    twin_tags(ud, |pos, feats| {
+        let plain: Vec<(String, String)> = (feats.iter())
+            .filter(|(name, _)| name != "Abbr")
+            .cloned()
+            .collect();
+        (plain.len() < feats.len()).then(|| (pos.to_owned(), plain))
+    })
 }
 
 /// Whether the words of a part of a sentence are in capitals: no lowercase letter, and at least two

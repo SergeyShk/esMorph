@@ -413,6 +413,23 @@ impl Builder {
         Ok(())
     }
 
+    /// How often texts have a part of speech with features, as `add_tag_frequency` added them; an
+    /// abbreviation as the same tag without `Abbr`, which the treebanks hardly write
+    fn tag_frequency(&self, pos: &str, feats: &str) -> u32 {
+        let plain: String;
+        let feats = if feats.split('|').any(|feat| feat == "Abbr=Yes") {
+            plain = (feats.split('|'))
+                .filter(|&feat| feat != "Abbr=Yes")
+                .collect::<Vec<_>>()
+                .join("|");
+            plain.as_str()
+        } else {
+            feats
+        };
+        let key = (pos.to_owned(), feats.to_owned());
+        self.tag_frequencies.get(&key).copied().unwrap_or(0)
+    }
+
     /// Sets the weights of the context model, a file of `scripts/train_context.py`, that
     /// `Dictionary::analyze_sentence` orders analyses with
     pub fn context(&mut self, weights: Vec<u8>) -> Result<&mut Self, Error> {
@@ -524,8 +541,7 @@ impl Builder {
             *lexemes_of.entry(table).or_default() += 1;
             for (form, row) in rows.iter().enumerate() {
                 if row.flags & (LEMMA_ONLY | VARIANT | SPOKEN | EXTRA) == 0 {
-                    let key = (pos.clone(), row.feats.to_owned());
-                    let weight = self.tag_frequencies.get(&key).copied().unwrap_or(0);
+                    let weight = self.tag_frequency(pos, row.feats);
                     samples.push((row.word, table << 16 | form as u32, u64::from(weight) + 1));
                 }
             }
@@ -617,13 +633,7 @@ impl Builder {
             .collect();
         let (ud_strings, ud_tags) = ud_tables(&tags.items)?;
         let tag_weights = (tags.items.iter())
-            .map(|key| {
-                self.tag_frequencies
-                    .get(key)
-                    .copied()
-                    .unwrap_or(0)
-                    .saturating_add(1)
-            })
+            .map(|(pos, feats)| self.tag_frequency(pos, feats).saturating_add(1))
             .collect();
         Ok(format::write(&Sections {
             meta: self.meta.clone(),

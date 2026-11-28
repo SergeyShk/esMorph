@@ -845,6 +845,16 @@ def test_abbreviations_of_usted(morph):
         assert "tú" in lemmas(morph, word), word
 
 
+def test_abbreviations(morph):
+    # A word with a period, an acronym of the dictionary and one in capitals have `Abbr=Yes`
+    for word in ["Sr.", "etc.", "EE.UU.", "ONU", "pág.", "fig.", "DNI"]:
+        assert morph.analyze(word)[0].feats.get("Abbr") == "Yes", word
+    assert all(a.feats.get("Abbr") == "Yes" for a in morph.analyze("Sr."))
+    # Other words and guessed ones have none, though the guess follows an acronym
+    for word in ["casa", "Madrid", "XXI", "zumbeábamos", "cognac"]:
+        assert all("Abbr" not in a.feats for a in morph.analyze(word)), word
+
+
 def test_names_have_no_features(morph):
     names = [a for a in morph.analyze("madrid") if a.pos == "PROPN"]
     assert names and all(a.feats == {} for a in names)
@@ -1088,6 +1098,12 @@ def test_analyze_sentence(morph):
         ("EL MINISTRO HABLÓ CON EL PRESIDENTE .", 1, ("ministro", "NOUN")),
         ("LA ONU HABLÓ .", 1, ("ONU", "PROPN")),
         ("LA ONU Y LA OTAN .", 4, ("OTAN", "PROPN")),
+        # A title before a name is its noun with the full lemma, an initial stays a name
+        ("El Sr. García habló .", 1, ("señor", "NOUN")),
+        ("La Dra. López habló .", 1, ("doctora", "NOUN")),
+        ("¿ Cómo está Ud. ?", 3, ("tú", "PRON")),
+        ("Habló con P. Pérez .", 2, ("P.", "PROPN")),
+        ("J. D. Salinger escribió .", 1, ("D.", "PROPN")),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):
@@ -1269,7 +1285,11 @@ def test_model_as_trained(morph):
         forms = [form for form, _ in tokens.values()]
         analyses = morph.analyze_sentence(forms)
         for (form, expected), found in zip(tokens.values(), analyses, strict=True):
-            tags = ["|".join(f"{k}={v}" for k, v in sorted(a.feats.items())) or "_" for a in found]
+            # The model does not read `Abbr`
+            tags = [
+                "|".join(f"{k}={v}" for k, v in sorted(a.feats.items()) if k != "Abbr") or "_"
+                for a in found
+            ]
             given = sorted(
                 ((a.pos, tag, len(a.words), a.source), a.prob)
                 for a, tag in zip(found, tags, strict=True)
@@ -2080,8 +2100,11 @@ def test_forms_of_entries_have_the_gender_of_their_noun(morph):
 
 
 def test_names(morph):
-    for token in ["Josep", "EUiA", "W.", "TV-3", "Macapagal-Arroyo"]:
+    for token in ["Josep", "EUiA", "TV-3", "Macapagal-Arroyo"]:
         assert summary(morph, token) == [(token, token, "PROPN", {}, "rule")], token
+    # An initial and an acronym are abbreviations
+    for token in ["W.", "XYZ"]:
+        assert summary(morph, token) == [(token, token, "PROPN", {"Abbr": "Yes"}, "rule")], token
     assert morph.lemmatize(["Clinton", "clinton"]) == ["Clinton", "clinton"]
     # The rules give analyses, not words of the dictionary
     assert not morph.is_known("Josep")
