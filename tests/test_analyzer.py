@@ -1115,6 +1115,8 @@ def test_analyze_sentence(morph):
         ("EL MINISTRO HABLÓ CON EL PRESIDENTE .", 1, ("ministro", "NOUN")),
         ("LA ONU HABLÓ .", 1, ("ONU", "PROPN")),
         ("LA ONU Y LA OTAN .", 4, ("OTAN", "PROPN")),
+        ("JUPPÉ SUBIÓ EL IVA EN UN PUNTO .", 3, ("IVA", "PROPN")),
+        ("EL PIB CRECIÓ .", 1, ("PIB", "PROPN")),
         # A title before a name is its noun with the full lemma, an initial stays a name
         ("El Sr. García habló .", 1, ("señor", "NOUN")),
         ("La Dra. López habló .", 1, ("doctora", "NOUN")),
@@ -1170,6 +1172,12 @@ def test_case_of_clitics_by_the_verb(morph, words, at, case):
     analysis = morph.analyze_sentence(words.split())[at][0]
     assert analysis.feats.get("Case") == case
     assert "Reflex" not in analysis.feats
+
+
+def test_se_before_a_clitic_of_the_third_person_is_the_dative(morph):
+    for words in ["Se lo di .", "Se lo expliqué ayer ."]:
+        feats = morph.analyze_sentence(words.split())[0][0].feats
+        assert (feats.get("Case"), feats.get("Reflex")) == ("Dat", "Yes"), words
 
 
 def test_no_verb_after_la_of_a_noun_in_the_singular_or_lo_after_a_preposition(morph):

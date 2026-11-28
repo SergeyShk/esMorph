@@ -1056,6 +1056,8 @@ impl Dictionary {
                 for (at, list) in range.clone().zip(&analyses) {
                     let word = normal[at].as_ref();
                     let standard = match caps[number] {
+                        // An acronym of the dictionary keeps its capitals: `EL IVA`, `EL PIB`
+                        true if !word.contains('.') && self.abbreviation(list) => None,
                         true => lower_case_word(word, list, opening == Some(at)),
                         false => standard_word(word, list, opening == Some(at)),
                     };
@@ -1118,6 +1120,16 @@ impl Dictionary {
             }
         }
         Ok(result)
+    }
+
+    /// Whether the first analysis of the dictionary among `analyses` is an abbreviation
+    fn abbreviation(&self, analyses: &[Analysis]) -> bool {
+        (analyses
+            .iter()
+            .find(|analysis| analysis.source != Source::Rule))
+        .is_some_and(|analysis| {
+            (self.ud_tag(analysis.ud)).is_some_and(|tag| tag.feat("Abbr") == Some("Yes"))
+        })
     }
 
     /// Whether the dictionary has a context model for `analyze_sentence`

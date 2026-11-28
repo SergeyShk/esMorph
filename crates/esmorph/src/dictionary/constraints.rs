@@ -208,13 +208,14 @@ impl Dictionary {
         let lower: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
         for at in 0..sentence.len() {
             let chosen = self
-                .capitals_word(&sentence[at], caps)
+                .capitals_word(words[at], &sentence[at], caps)
                 .or_else(|| self.title(words, sentence, at, caps))
                 .or_else(|| clitic_homonym(&lower[at], &sentence[at]))
                 .or_else(|| self.article_clitic(&lower, sentence, at))
                 .or_else(|| self.infinitive(sentence, at))
                 .or_else(|| self.participle(&lower, sentence, at))
                 .or_else(|| self.modal(&lower, sentence, at))
+                .or_else(|| self.se_dative(&lower, sentence, at))
                 .or_else(|| self.clitic_case(&lower, sentence, at))
                 .or_else(|| self.locution_verb(&lower, sentence, at))
                 .or_else(|| self.ser_ir(&lower, sentence, at))
@@ -348,16 +349,20 @@ impl Dictionary {
 
     /// In a sentence in capitals a word the dictionary has is no name by its capitals: `EL
     /// MINISTRO` is `ministro`, while `MADRID` stays the name of the dictionary and an acronym
-    /// stays a name when the model gives the word of the dictionary less than CAPITALS_SHARE:
-    /// `LA OTAN` is no `otar`
-    fn capitals_word(&self, list: &[Analysis], caps: bool) -> Option<usize> {
+    /// stays a name when the model gives the word of the dictionary less than CAPITALS_SHARE: in
+    /// `LA ONU Y LA OTAN` `OTAN` is no `otar`
+    fn capitals_word(&self, word: &str, list: &[Analysis], caps: bool) -> Option<usize> {
         let top = list.first()?;
         if !caps || top.source != Source::Rule || self.pos(top) != "PROPN" {
             return None;
         }
         list.iter()
             .position(|analysis| analysis.source != Source::Rule)
-            .filter(|&at| list[at].prob >= CAPITALS_SHARE)
+            .filter(|&at| {
+                // ... and so does an acronym of the dictionary: `EL IVA`, not `SR.`
+                list[at].prob >= CAPITALS_SHARE
+                    && (word.contains('.') || !self.has(&list[at], "Abbr", "Yes"))
+            })
     }
 
     /// A capitalized abbreviation of the dictionary that the model reads as a name by its capital
@@ -529,6 +534,25 @@ impl Dictionary {
             self.pos(analysis) == "PRON"
                 && self.has(analysis, "Case", case)
                 && !self.has(analysis, "Reflex", "Yes")
+        })
+    }
+
+    /// `se` before an accusative clitic of the third person stands for `le`, a dative: `se lo
+    /// di`, `se la explicó`, as the enclitic of `díselo`
+    fn se_dative(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+        let list = &sentence[at];
+        if lower[at] != "se"
+            || self.pos(list.first()?) != "PRON"
+            || self.has(&list[0], "Case", "Dat")
+            || !(lower.get(at + 1)).is_some_and(|next| ARTICLE_CLITICS.contains(&next.as_str()))
+            || self.top_pos(sentence, at + 1) != "PRON"
+        {
+            return None;
+        }
+        list.iter().position(|analysis| {
+            self.pos(analysis) == "PRON"
+                && self.has(analysis, "Case", "Dat")
+                && self.has(analysis, "Reflex", "Yes")
         })
     }
 
