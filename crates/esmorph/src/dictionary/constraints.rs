@@ -92,6 +92,68 @@ const BEFORE_INFINITIVE: [&str; 16] = [
     "saber",
     "soler",
 ];
+/// Verbs that are auxiliaries before an infinitive and full verbs without one: `puede ser`, `debe
+/// de haber`, but `no puedo más`, `debe dinero`
+const MODALS: [&str; 2] = ["deber", "poder"];
+/// Verbs the treebanks read as full verbs, but for a non-finite form before an infinitive: `quiere
+/// venir`, `¿quieres un café?`, `sabe nadar`, but `de querer robarle`, `sin saber defender`
+const FULL_MODALS: [&str; 2] = ["querer", "saber"];
+/// Words that end the clause of a modal verb before its infinitive: `puede que sea`
+const CLAUSE_END: [&str; 8] = [".", ";", ":", "?", "!", "¿", "¡", "que"];
+/// How many tokens after a modal verb its infinitive may come: `¿puede un país pedir`
+const INFINITIVE_REACH: usize = 10;
+/// Clitics of the first and the second person, accusative or dative by the verb
+const PERSONAL_CLITICS: [(&str, &str, &str); 4] = [
+    ("me", "1", "Sing"),
+    ("te", "2", "Sing"),
+    ("nos", "1", "Plur"),
+    ("os", "2", "Plur"),
+];
+/// Verbs that take the person of a clitic as a dative with no direct object: of the kind of
+/// `gustar`, of saying and giving, and intransitive ones (`me parece`, `me dijo`, `me es imposible`)
+const DATIVE_VERBS: [&str; 37] = [
+    "apetecer",
+    "bastar",
+    "contar",
+    "costar",
+    "dar",
+    "deber",
+    "decir",
+    "doler",
+    "encantar",
+    "enseñar",
+    "escribir",
+    "explicar",
+    "faltar",
+    "fascinar",
+    "gustar",
+    "hablar",
+    "importar",
+    "interesar",
+    "llegar",
+    "mentir",
+    "mostrar",
+    "ocurrir",
+    "ofrecer",
+    "parecer",
+    "pasar",
+    "pedir",
+    "permitir",
+    "preguntar",
+    "quedar",
+    "recordar",
+    "resultar",
+    "salir",
+    "ser",
+    "sobrar",
+    "suceder",
+    "tocar",
+    "venir",
+];
+/// Words after a verb that open the clause of its object: `me dijo que`, `te pregunto si`
+const OBJECT_CLAUSE: [&str; 9] = [
+    "que", "si", "qué", "cómo", "dónde", "cuándo", "cuánto", "quién", "cuál",
+];
 /// Shares of the verbs of a form in the counts of the dictionary: the model, which sees no lemma,
 /// does not choose a verb below RARE where another is above FREQUENT
 const RARE: f64 = 0.2;
@@ -103,20 +165,25 @@ const AFTER_IMPERATIVE: [&str; 4] = ["SCONJ", "PRON", "DET", "ADP"];
 impl Dictionary {
     /// Applies the constraints to the analyses of the words of a sentence, ranked by the context
     /// model; `shares` - the shares of the verbs of every word by `verb_shares`, `start` - whether
-    /// the words start the sentence. A constraint moves the analysis it chooses to the front, and
-    /// the probabilities stay those of the model
+    /// the words start the sentence, `caps` - whether they are in capitals. A constraint moves the
+    /// analysis it chooses to the front, and the probabilities stay those of the model
     pub(crate) fn constrain(
         &self,
         words: &[&str],
         sentence: &mut [Vec<Analysis>],
         shares: &[Vec<(String, f64)>],
         start: bool,
+        caps: bool,
     ) {
         let lower: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
         for at in 0..sentence.len() {
-            let chosen = clitic_homonym(&lower[at], &sentence[at])
+            let chosen = self
+                .capitals_word(&sentence[at], caps)
+                .or_else(|| clitic_homonym(&lower[at], &sentence[at]))
                 .or_else(|| self.article_clitic(&lower, sentence, at))
                 .or_else(|| self.infinitive(sentence, at))
+                .or_else(|| self.modal(&lower, sentence, at))
+                .or_else(|| self.clitic_case(&lower, sentence, at))
                 .or_else(|| self.locution_verb(&lower, sentence, at))
                 .or_else(|| self.ser_ir(&lower, sentence, at))
                 .or_else(|| self.verb_after(words, &lower, sentence, at))
@@ -241,6 +308,179 @@ impl Dictionary {
         list.iter().position(|analysis| {
             matches!(self.pos(analysis), "VERB" | "AUX") && self.has(analysis, "VerbForm", "Inf")
         })
+    }
+
+    /// In a sentence in capitals a word the dictionary has is no name by its capitals: `EL
+    /// MINISTRO` is `ministro`, while `MADRID` stays the name of the dictionary
+    fn capitals_word(&self, list: &[Analysis], caps: bool) -> Option<usize> {
+        let top = list.first()?;
+        if !caps || top.source != Source::Rule || self.pos(top) != "PROPN" {
+            return None;
+        }
+        list.iter()
+            .position(|analysis| analysis.source != Source::Rule)
+    }
+
+    /// A verb of MODALS is an auxiliary when an infinitive follows it and a full verb otherwise,
+    /// one of FULL_MODALS a full verb but for a non-finite form before an infinitive: `¿quieres un
+    /// café?`, `debo dinero`, `puede que sea`, `no puedo más`
+    fn modal(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+        let list = &sentence[at];
+        let top = list.first()?;
+        let pos = self.pos(top);
+        let lemma = top.lemma.as_str();
+        let infinitive = || self.infinitive_ahead(lower, sentence, at);
+        let wanted = if MODALS.contains(&lemma) {
+            match (pos, infinitive()) {
+                ("AUX", false) => "VERB",
+                ("VERB", true) => "AUX",
+                _ => return None,
+            }
+        } else if FULL_MODALS.contains(&lemma)
+            && pos == "AUX"
+            && (self.has(top, "VerbForm", "Fin") || !infinitive())
+        {
+            "VERB"
+        } else {
+            return None;
+        };
+        list.iter()
+            .position(|analysis| analysis.lemma == lemma && self.pos(analysis) == wanted)
+    }
+
+    /// Whether an infinitive follows a word in its clause, past adverbs, clitics, a subject and
+    /// `de`: `puede, además, autogenerarse`, `¿cómo podrán los ciudadanos creer`; a finite verb or
+    /// the end of the clause comes first otherwise
+    fn infinitive_ahead(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> bool {
+        for next in (at + 1..sentence.len()).take(INFINITIVE_REACH) {
+            if CLAUSE_END.contains(&lower[next].as_str()) {
+                return false;
+            }
+            if self.top_verb_form(sentence, next, "Inf") {
+                return true;
+            }
+            if self.top_verb_form(sentence, next, "Fin") {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// A clitic of the first or the second person before a verb is a dative when the verb has
+    /// another object (`me lo dio`, `me dio el libro`, `me dijo que`, `me permitió entrar`), after
+    /// `se` (`se nos complicó`) and with a verb of DATIVE_VERBS, an accusative otherwise: `me miró`,
+    /// `te quiero mucho`, `nos atacan`; it is no reflexive when it does not agree with a finite verb:
+    /// `te quiero`
+    fn clitic_case(
+        &self,
+        lower: &[String],
+        sentence: &[Vec<Analysis>],
+        at: usize,
+    ) -> Option<usize> {
+        let &(_, person, number) =
+            (PERSONAL_CLITICS.iter()).find(|(form, _, _)| *form == lower[at])?;
+        let list = &sentence[at];
+        let top = list.first()?;
+        if self.pos(top) != "PRON" {
+            return None;
+        }
+        // The verb after the clitics and the auxiliaries: `me lo ha dado`
+        let mut host = at + 1;
+        let mut accusative = false;
+        while host < sentence.len() && clitics::is_clitic(&lower[host]) {
+            accusative |= ARTICLE_CLITICS.contains(&lower[host].as_str());
+            host += 1;
+        }
+        let verb = |at: usize| matches!(self.top_pos(sentence, at), "VERB" | "AUX");
+        if !verb(host) {
+            return None;
+        }
+        let finite = sentence[host].first()?;
+        let agrees = !self.has(finite, "VerbForm", "Fin")
+            || (self.has(finite, "Person", person) && self.has(finite, "Number", number));
+        if self.has(top, "Reflex", "Yes") && agrees {
+            return None;
+        }
+        let mut main = host;
+        while self.top_pos(sentence, main) == "AUX"
+            && ["Part", "Ger", "Inf"]
+                .iter()
+                .any(|form| self.top_verb_form(sentence, main + 1, form))
+        {
+            main += 1;
+        }
+        let lemma = sentence[main].first()?.lemma.as_str();
+        let dative = accusative
+            || (at > 0 && lower[at - 1] == "se")
+            || DATIVE_VERBS.contains(&lemma)
+            || self.object_after(lower, sentence, main);
+        let case = if dative { "Dat" } else { "Acc" };
+        if self.has(top, "Case", case) && !self.has(top, "Reflex", "Yes") {
+            return None;
+        }
+        list.iter().position(|analysis| {
+            self.pos(analysis) == "PRON"
+                && self.has(analysis, "Case", case)
+                && !self.has(analysis, "Reflex", "Yes")
+        })
+    }
+
+    /// The case of a clitic of the first or the second person after a verb in one token and
+    /// whether it is reflexive, by the verb alone: a reflexive accusative with a finite verb it
+    /// agrees with, a dative with a verb of DATIVE_VERBS (`dime`, `decirme`), an accusative with
+    /// another finite verb (`llámame`) and a reflexive accusative with an infinitive or a gerund
+    /// (`dedicarme`)
+    pub(crate) fn enclitic_case(
+        &self,
+        clitic: &str,
+        host: &Analysis,
+    ) -> Option<(&'static str, bool)> {
+        let &(_, person, number) =
+            (PERSONAL_CLITICS.iter()).find(|(form, _, _)| *form == clitic)?;
+        if !matches!(self.pos(host), "VERB" | "AUX") {
+            return None;
+        }
+        let finite = self.has(host, "VerbForm", "Fin");
+        let agrees = self.has(host, "Person", person) && self.has(host, "Number", number);
+        Some(
+            match (finite, agrees, DATIVE_VERBS.contains(&host.lemma.as_str())) {
+                (true, true, _) => ("Acc", true),
+                (_, _, true) => ("Dat", false),
+                (true, false, false) => ("Acc", false),
+                (false, _, false) => ("Acc", true),
+            },
+        )
+    }
+
+    /// Whether an analysis has a case and is reflexive or not
+    pub(crate) fn has_case(&self, analysis: &Analysis, case: &str, reflexive: bool) -> bool {
+        self.has(analysis, "Case", case) && self.has(analysis, "Reflex", "Yes") == reflexive
+    }
+
+    /// Whether a verb has an object after it, past adverbs: a noun phrase, a clause or an
+    /// infinitive (`dio el libro`, `dio buenos consejos`, `dijo que`, `preguntó cómo`, `permitió
+    /// entrar`)
+    fn object_after(&self, lower: &[String], sentence: &[Vec<Analysis>], verb: usize) -> bool {
+        let next = (verb + 1..sentence.len())
+            .find(|&next| {
+                self.top_pos(sentence, next) != "ADV"
+                    || OBJECT_CLAUSE.contains(&lower[next].as_str())
+            })
+            .unwrap_or(sentence.len());
+        if next == sentence.len() {
+            return false;
+        }
+        let pos = self.top_pos(sentence, next);
+        let noun_after_adjectives = || {
+            (next..sentence.len())
+                .find(|&at| !matches!(self.top_pos(sentence, at), "ADJ" | "ADV"))
+                .is_some_and(|at| self.top_pos(sentence, at) == "NOUN")
+        };
+        OBJECT_CLAUSE.contains(&lower[next].as_str())
+            || matches!(pos, "DET" | "NOUN" | "PROPN" | "NUM")
+            || (pos == "PRON" && !clitics::is_clitic(&lower[next]))
+            || (pos == "ADJ" && noun_after_adjectives())
+            || self.top_verb_form(sentence, next, "Inf")
     }
 
     /// `pesar` of `a pesar de` is the infinitive, as in the treebanks; the model, trained without

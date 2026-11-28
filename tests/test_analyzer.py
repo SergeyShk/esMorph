@@ -1057,7 +1057,7 @@ def test_analyze_sentence(morph):
         ("Indique si desea factura .", 0, ("indicar", "VERB")),
         ("Defensa quiere tropas .", 0, ("Defensa", "PROPN")),
         # A verb of `tú` after an opening question or exclamation mark is no name
-        ("¿ Quieres más ?", 1, ("querer", "AUX")),
+        ("¿ Quieres más ?", 1, ("querer", "VERB")),
         ("¡ Eres un ingrato !", 1, ("ser", "AUX")),
         ("¿ Crees que vendrá ?", 1, ("creer", "VERB")),
         ("¿ Luis , vienes ?", 1, ("Luis", "PROPN")),
@@ -1077,11 +1077,39 @@ def test_analyze_sentence(morph):
         ("Yo me visto rápido .", 2, ("vestir", "VERB")),
         ("Te vistas como quieras .", 1, ("vestir", "VERB")),
         ("Y desde que rota cayó la venda , lo supo .", 3, ("romper", "VERB")),
+        # `poder` and `deber` are auxiliaries before an infinitive, `querer` and `saber` full verbs
+        # but for a non-finite form before one
+        ("¿ Quieres un café ?", 1, ("querer", "VERB")),
+        ("Debo dinero a mi hermano .", 0, ("deber", "VERB")),
+        ("Puede que llueva .", 0, ("poder", "VERB")),
+        ("¿ Cómo podrán los ciudadanos creer eso ?", 2, ("poder", "AUX")),
+        # In a sentence in capitals a word of the dictionary is no name by its capitals
+        ("EL MINISTRO HABLÓ CON EL PRESIDENTE .", 1, ("ministro", "NOUN")),
+        ("LA ONU HABLÓ .", 1, ("ONU", "PROPN")),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):
     analysis = morph.analyze_sentence(words.split())[at][0]
     assert (analysis.lemma, analysis.pos) == expected
+
+
+@pytest.mark.parametrize(
+    ("words", "at", "case"),
+    [
+        # An accusative without another object, a dative with one, after `se` and with a verb of
+        # the kind of `gustar`; `te` before a verb of another person is no reflexive
+        ("Me miró .", 0, "Acc"),
+        ("Te quiero mucho .", 0, "Acc"),
+        ("Me dio el libro .", 0, "Dat"),
+        ("Me lo dijo .", 0, "Dat"),
+        ("Se nos complicó todo .", 1, "Dat"),
+        ("Me parece bien .", 0, "Dat"),
+    ],
+)
+def test_case_of_clitics_by_the_verb(morph, words, at, case):
+    analysis = morph.analyze_sentence(words.split())[at][0]
+    assert analysis.feats.get("Case") == case
+    assert "Reflex" not in analysis.feats
 
 
 def test_no_verb_after_la_of_a_noun_in_the_singular_or_lo_after_a_preposition(morph):
