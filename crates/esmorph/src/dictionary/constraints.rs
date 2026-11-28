@@ -357,8 +357,8 @@ impl Dictionary {
     }
 
     /// A capitalized abbreviation of the dictionary that the model reads as a name by its capital
-    /// letter is the pronoun the dictionary has (`Ud.`, `Vd.`), and before a capitalized word that
-    /// is no Roman numeral the noun of a title of TITLES: `el Sr. García` is `señor`, `la Dra.
+    /// letter is the pronoun the dictionary has (`Ud.`, `Vd.`), and before a capitalized word the
+    /// noun of a title of TITLES: `el Sr. García` and `el Sr. D. Adolfo` are `señor`, `la Dra.
     /// López` is `doctora`, `D.ª María` is `doña`, but `Cap. II` and `Ing. González` stay; an
     /// abbreviation of one letter is an initial (`D. García`, `P. Pérez`), and so is one after
     /// another (`J. D. Salinger`)
@@ -380,10 +380,8 @@ impl Dictionary {
         if let Some(pronoun) = list.iter().position(|analysis| known(analysis, "PRON")) {
             return Some(pronoun);
         }
-        let before_name = words.get(at + 1).is_some_and(|next| {
-            next.chars().next().is_some_and(char::is_uppercase)
-                && !rules::roman(next.trim_end_matches('.'))
-        });
+        let before_name = (words.get(at + 1).and_then(|next| next.chars().next()))
+            .is_some_and(char::is_uppercase);
         let after_initial =
             at > 0 && words[at - 1].ends_with('.') && self.top_pos(sentence, at - 1) == "PROPN";
         if !before_name || after_initial {

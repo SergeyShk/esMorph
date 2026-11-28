@@ -1108,8 +1108,9 @@ def test_analyze_sentence(morph):
         ("¿ Cómo está Ud. ?", 3, ("tú", "PRON")),
         ("Habló con P. Pérez .", 2, ("P.", "PROPN")),
         ("Llegó D.ª María .", 1, ("doña", "NOUN")),
+        ("El Sr. D. Adolfo llegó .", 1, ("señor", "NOUN")),
         ("Fr. Luis de León escribió .", 0, ("fray", "NOUN")),
-        # ... but no abbreviation of a word that is no title, nor one before a Roman numeral
+        # ... but no abbreviation of a word that is no title
         ("Sugiere el Ing. Germán González .", 2, ("Ing.", "PROPN")),
         ("Ver Cap. II .", 1, ("Cap.", "PROPN")),
         ("J. D. Salinger escribió .", 1, ("D.", "PROPN")),
