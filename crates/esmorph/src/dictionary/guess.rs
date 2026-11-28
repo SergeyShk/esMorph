@@ -127,7 +127,17 @@ impl Dictionary {
     fn with_guessed_host(&self, word: &str) -> Vec<Analysis> {
         for split in clitics::splits(word) {
             let infinitive = !matches!(split.clitics[0], "os" | "te" | "me" | "nos");
-            for host in clitics::hosts(split.host, split.clitics[0]) {
+            let mut hosts = clitics::hosts(split.host, split.clitics[0]);
+            // One clitic gives an infinitive no accent, so that of `-aír`, `-eír`, `-oír` is its
+            // own: `raírse` is `raír`, while `partírselo` and `reincluírse` are `partir`, `reincluir`
+            if split.clitics.len() == 1
+                && ["aír", "eír", "oír"]
+                    .iter()
+                    .any(|end| split.host.ends_with(end))
+            {
+                hosts.sort_by_key(|host| host.as_str() != split.host);
+            }
+            for host in hosts {
                 // Only a gerund takes these clitics here: another host is not guessed at all
                 if !infinitive && !host.ends_with("ndo") {
                     continue;

@@ -16,7 +16,7 @@ The model learned on the training parts of AnCora (all the features and the lemm
 
 ## Paradigm model { #paradigm }
 
-A lowercase word that the dictionary does not have is [guessed](analysis.md#guess) by the words of the dictionary with the same endings: their forms and inflection tables are its candidates. The model reads the letters of the word from its end and scores every candidate by its tag, the suffixes of its lemma and of its form, the length of its ending and how many words of the dictionary have it. It learned from the words of the dictionary itself, each guessed as if the dictionary did not have it, and prefers the features that the treebanks have more often.
+A lowercase word that the dictionary does not have is [guessed](analysis.md#guess) by the words of the dictionary with the same endings: their forms and inflection tables are its candidates. The model reads the letters of the word from its end and scores every candidate by its tag, the suffixes of its lemma and of its form, the length of its ending and how many words of the dictionary have it. It learned from the words of the dictionary itself, each guessed as if the dictionary did not have it, and prefers the features that the words the treebanks have and the dictionary has not have more often.
 
 ![The paradigm model: from the letters of a word and its candidates to the probabilities of the forms](img/paradigm.svg)
 

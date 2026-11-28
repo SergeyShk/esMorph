@@ -24,8 +24,10 @@ Description:
     the dictionary had not the word - and marks the right ones. The model is an LSTM over the
     letters of the word from its end and scores a candidate by a dot product with a vector of the
     features of its UD tag, the suffixes of its lemma and its form and the length of its ending,
-    plus the number of word forms of its list. The words of lexemes whose lemma has the hash 0
-    modulo 50 are the development ones; the epoch is chosen by the share of right first candidates
+    plus the number of word forms of its list. An example weighs by how often the lowercase words of
+    the training parts of the treebanks (`--treebanks`) that the dictionary has not have its UD tag,
+    against the share of the tag among the examples (`--prior`): the words the model guesses. The
+    words of lexemes whose lemma has the hash 0 modulo 50 are the development ones; the epoch is chosen by the share of right first candidates
     on them. The weights are quantized to int8 by rows and written to `--output`, which
     `esmorph-build` puts into the dictionary; the accuracy of the quantized model is printed. On the
     CPU a seed gives the same file with the same number of threads (`--threads`), platform and
@@ -43,6 +45,7 @@ import hashlib
 import json
 import math
 import struct
+import sys
 import time
 from array import array
 from pathlib import Path
@@ -295,16 +298,59 @@ def first_right(f: dict[str, np.ndarray], scores: np.ndarray) -> tuple[float, fl
     return float(exact) / total, float(loose) / total
 
 
+def unknown_tags(
+    morph: esmorph.Analyzer, treebanks: Path, ud_tags: list
+) -> tuple[np.ndarray, int, dict[str, str]]:
+    """
+    How often the lowercase words of the training parts of the treebanks that the dictionary has not
+    have every UD tag of the dictionary, plus one
+
+    Args:
+        morph (esmorph.Analyzer): The analyzer of the dictionary
+        treebanks (Path): Directory of the training parts in CoNLL-U (`*-train.conllu`)
+        ud_tags (list): The UD tags of the dictionary, part of speech and features
+
+    Returns:
+        tuple[np.ndarray, int, dict[str, str]]: The numbers by tag, the number of the words with a
+            tag of the dictionary and the SHA-256 of the files
+    """
+    paths = sorted(treebanks.glob("*-train.conllu"))
+    if not paths:
+        raise SystemExit(f"no training parts of the treebanks (*-train.conllu) in {treebanks}")
+    numbers = {(pos, tuple(feats)): number for number, (pos, feats) in enumerate(ud_tags)}
+    counts = np.ones(len(ud_tags), dtype=np.float64)
+    digests = {}
+    for path in paths:
+        digests[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        with path.open(encoding="utf-8") as lines:
+            for line in lines:
+                cols = line.rstrip("\n").split("\t")
+                # A multiword token and an empty node have no digits only in the first column
+                if len(cols) != 10 or not cols[0].isdigit():
+                    continue
+                form = cols[1]
+                if not (form.isalpha() and form.islower()) or morph.is_known(form):
+                    continue
+                feats = (
+                    () if cols[5] == "_" else tuple(f.split("=", 1) for f in cols[5].split("|"))
+                )
+                number = numbers.get((cols[3], tuple(tuple(f) for f in feats)))
+                if number is not None:
+                    counts[number] += 1
+    return counts, int(counts.sum()) - len(counts), digests
+
+
 def weigh(f: dict[str, np.ndarray], dev: dict[str, np.ndarray], text: np.ndarray, power: float):
     """
-    The weights of the examples: how often texts have the tag of the example against its share
-    among the examples of the training, to the power `power`, the mean of the training 1. With the
-    power 1 the examples have the tags as texts have them, with 0 as the dictionary words
+    The weights of the examples: how often unknown words have the tag of the example against its
+    share among the examples of the training, to the power `power`, the mean of the training 1.
+    With the power 1 the examples have the tags as unknown words have them, with 0 as the
+    dictionary words
 
     Args:
         f (dict[str, np.ndarray]): The training examples
         dev (dict[str, np.ndarray]): The development examples
-        text (np.ndarray): How often texts have every UD tag, plus one
+        text (np.ndarray): How often unknown words have every UD tag, plus one
         power (float): The power
     """
     words = np.bincount(f["tag"], minlength=len(text)).astype(np.float64) + 1
@@ -458,6 +504,12 @@ def main() -> None:
         "--export", type=Path, default=Path("target/wiktionary"), help="directory of the export"
     )
     parser.add_argument(
+        "--treebanks",
+        type=Path,
+        default=Path("target/ud/raw"),
+        help="directory of the training parts of the treebanks of scripts/export_ud.py",
+    )
+    parser.add_argument(
         "--output", type=Path, default=Path("data/es-paradigms.bin"), help="weight file"
     )
     parser.add_argument("--words", type=int, default=0, help="training words, 0 - all")
@@ -469,7 +521,7 @@ def main() -> None:
         "--prior",
         type=float,
         default=0.5,
-        help="power of the weights of the examples by how often texts have their tags",
+        help="power of the weights of the examples by how often unknown words have their tags",
     )
     parser.add_argument("--lr", type=float, default=2e-3)
     parser.add_argument("--batch", type=int, default=512)
@@ -499,11 +551,13 @@ def main() -> None:
     tags = [[key_numbers[key] for key in tag_keys(pos, feats)] for pos, feats in ud_tags]
     width = max(map(len, tags))
     tag_table = torch.tensor([row + [0] * (width - len(row)) for row in tags])
-    weigh(f, dev, np.array(morph._tag_weights(), dtype=np.float64), args.prior)
+    unknown, n_unknown, treebank_digests = unknown_tags(morph, args.treebanks, ud_tags)
+    weigh(f, dev, unknown, args.prior)
     print(
         f"data: {examples_in(f)} examples ({len(f['ud'])} candidates), development "
         f"{examples_in(dev)}, {len(chars)} letters, {len(suffixes)} suffixes, {len(keys)} keys of "
-        f"tags, {time.time() - started:.0f} s; without the model: development "
+        f"tags, {n_unknown} unknown words of the treebanks, "
+        f"{time.time() - started:.0f} s; without the model: development "
         + percents(baseline(dev)),
         flush=True,
     )
@@ -512,8 +566,10 @@ def main() -> None:
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-5)
     n = examples_in(f)
     steps = args.epochs * math.ceil(n / args.batch)
+    # The warm-up takes at most a tenth of the steps, so a small sample trains too
+    warmup = min(300, max(1, steps // 10))
     sched = torch.optim.lr_scheduler.LambdaLR(
-        opt, lambda s: min(1.0, s / 300) * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps))
+        opt, lambda s: min(1.0, s / warmup) * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps))
     )
     best, best_state, best_epoch, best_scores = -1.0, None, 0, (0.0, 0.0)
     for epoch in range(args.epochs):
@@ -550,6 +606,8 @@ def main() -> None:
     quantize_model(model)
     int8_scores = first_right(dev, predict(model, dev, tag_table))
     print("development (int8): " + percents(int8_scores))
+    if int8_scores[0] < baseline(dev)[0]:
+        print("warning: the model chooses worse than the lists without it", file=sys.stderr)
     info = morph.dictionary_info
     sources = {
         "snapshots": info.get("snapshots"),
@@ -559,6 +617,8 @@ def main() -> None:
         "epochs": args.epochs,
         "epoch": best_epoch,
         "prior": args.prior,
+        "unknown words": n_unknown,
+        "treebanks": treebank_digests,
         "dev": {"float": list(best_scores), "int8": list(int8_scores)},
         "license": "CC BY-SA 4.0",
     }
