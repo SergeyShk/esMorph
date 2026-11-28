@@ -1580,7 +1580,8 @@ impl Analyzer {
         if self.dictionary.has_context() {
             info.set_item("context", context)?;
         }
-        // The snapshots of the dictionary the paradigm model learned from and the number of its words
+        // The snapshots of the dictionary and the training parts of the treebanks the paradigm model
+        // learned from, and the number of its words
         if self.dictionary.has_paradigm_model() {
             let paradigms = PyDict::new(py);
             if let Ok(meta) = &meta
@@ -1593,6 +1594,12 @@ impl Analyzer {
                     && (snapshots.iter()).all(|(name, digest)| text(&name) && text(&digest))
                 {
                     paradigms.set_item("snapshots", snapshots)?;
+                }
+                if let Some(treebanks) = model.get_item("treebanks")?
+                    && let Ok(treebanks) = treebanks.cast::<PyDict>()
+                    && (treebanks.iter()).all(|(name, digest)| text(&name) && text(&digest))
+                {
+                    paradigms.set_item("treebanks", treebanks)?;
                 }
                 if let Some(words) = model.get_item("words")?
                     && words.is_exact_instance_of::<PyInt>()

@@ -26,4 +26,4 @@ La frecuencia de una terminación por sí sola prefiere lo que son la mayoría d
 
 ## Licencia { #license }
 
-Los pesos del modelo de contexto derivan de UD Spanish AnCora (CC BY 4.0) y UD Spanish GSD (CC BY-SA 4.0), y los del modelo de paradigmas del diccionario (CC BY-SA 4.0); se distribuyen con el diccionario bajo la licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Los pesos del modelo de contexto derivan de UD Spanish AnCora (CC BY 4.0) y UD Spanish GSD (CC BY-SA 4.0), y los del modelo de paradigmas del diccionario (CC BY-SA 4.0) y de las etiquetas de sus palabras desconocidas en las partes de entrenamiento de ambos treebanks; se distribuyen con el diccionario bajo la licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

@@ -1513,6 +1513,12 @@ def test_dictionary_description(morph):
     # The paradigm model learned from the words of the dictionary of these snapshots
     assert info["paradigms"]["snapshots"] == info["snapshots"]
     assert info["paradigms"]["words"] > 300_000
+    # ... and the tags of the unknown words of the training parts of the treebanks
+    assert set(info["paradigms"]["treebanks"]) == {
+        "es_ancora-ud-train.conllu",
+        "es_gsd-ud-train.conllu",
+    }
+    assert all(len(digest) == 64 for digest in info["paradigms"]["treebanks"].values())
     assert info["license"] == "CC BY-SA 4.0"
     assert info["snapshot"].endswith(".jsonl.xz") and len(info["sha256"]) == 64
     # The English edition and the Spanish one
@@ -1535,7 +1541,7 @@ def test_dictionary_description_of_another_builder(morph, tmp_path):
         path.write_bytes(data[:12] + zlib.crc32(body).to_bytes(4, "little") + body)
         return Analyzer(path)
 
-    meta = b'{"source": 1, "license": ["a"], "sha256": "x", "snapshots": {"a": 1}, "counts": {"release": 2, "treebanks": {"a": 1}}, "context": [], "paradigms": {"words": true, "snapshots": {"a": 1}}}'
+    meta = b'{"source": 1, "license": ["a"], "sha256": "x", "snapshots": {"a": 1}, "counts": {"release": 2, "treebanks": {"a": 1}}, "context": [], "paradigms": {"words": true, "snapshots": {"a": 1}, "treebanks": {"a": 1}}}'
     info = described(meta).dictionary_info
     assert set(info) == {"sha256", "context", "paradigms", "word_forms", "checksum"}
     assert info["context"] == {} and info["paradigms"] == {}
