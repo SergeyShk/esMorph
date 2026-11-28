@@ -98,7 +98,7 @@ echo "Dime la verdad." | esmorph -f tsv
 
 ```
 Di	decir	VERB	Mood=Imp|Number=Sing|Person=2|VerbForm=Fin	1
-me	yo	PRON	Case=Dat|Number=Sing|Person=1|PrepCase=Npr|PronType=Prs	0.45766
+me	yo	PRON	Case=Dat|Number=Sing|Person=1|PrepCase=Npr|PronType=Prs	1
 la	el	DET	Definite=Def|Gender=Fem|Number=Sing|PronType=Art	0.9986069820067113
 verdad	verdad	NOUN	Gender=Fem|Number=Sing	0.9999956462953765
 .	.	PUNCT	PunctType=Peri	1

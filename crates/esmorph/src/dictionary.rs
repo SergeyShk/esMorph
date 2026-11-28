@@ -998,6 +998,8 @@ impl Dictionary {
         // The analyses of the pieces of the parts by `sentence_parts`: the number of the part,
         // the tokens and whether the piece starts the sentence
         let mut pieces = Vec::new();
+        // ... and a word of a part in capitals as it would be written in lower case
+        let caps: Vec<bool> = normal.iter().map(|words| in_capitals(words)).collect();
         for (number, ((words, start), normal)) in parts.iter().zip(&normal).enumerate() {
             let opening = (normal.iter())
                 .position(|word| word.chars().any(char::is_alphanumeric))
@@ -1012,7 +1014,11 @@ impl Dictionary {
                 part_shares.extend(analyses.iter().map(|list| self.verb_shares(list)));
                 for (at, list) in range.clone().zip(&analyses) {
                     let word = normal[at].as_ref();
-                    part_seen.push(match standard_word(word, list, opening == Some(at)) {
+                    let standard = match caps[number] {
+                        true => lower_case_word(word, list, opening == Some(at)),
+                        false => standard_word(word, list, opening == Some(at)),
+                    };
+                    part_seen.push(match standard {
                         Some(standard) => Cow::Owned(standard),
                         None => Cow::Borrowed(word),
                     });
@@ -1046,12 +1052,16 @@ impl Dictionary {
             };
             result[number].extend(analyses);
         }
-        for (((sentence, seen), shares), (words, start)) in
-            result.iter_mut().zip(&seen).zip(&shares).zip(parts)
+        for ((((sentence, seen), shares), (words, start)), &caps) in result
+            .iter_mut()
+            .zip(&seen)
+            .zip(&shares)
+            .zip(parts)
+            .zip(&caps)
         {
             if words.len() > 1 {
                 let seen: Vec<&str> = seen.iter().map(AsRef::as_ref).collect();
-                self.constrain(&seen, sentence, shares, *start);
+                self.constrain(&seen, sentence, shares, *start, caps);
             }
         }
         Ok(result)
@@ -2268,6 +2278,36 @@ fn standard_word(token: &str, analyses: &[Analysis], opening: bool) -> Option<St
     let mut chars = word.chars();
     let initial = chars.next()?;
     Some(initial.to_uppercase().chain(chars).collect())
+}
+
+/// Whether the words of a part of a sentence are in capitals: no lowercase letter, and at least two
+/// words of two letters or more (`EL MINISTRO HABLÓ`, not `ONU` or `A. B.`)
+fn in_capitals<S: AsRef<str>>(words: &[S]) -> bool {
+    let mut long = 0;
+    for word in words {
+        let word = word.as_ref();
+        if word.chars().any(char::is_lowercase) {
+            return false;
+        }
+        long += usize::from(word.chars().filter(|c| c.is_alphabetic()).nth(1).is_some());
+    }
+    long >= 2
+}
+
+/// The word in capitals of a part in capitals as the model sees it: in lower case, or capitalized
+/// when its first analysis of the dictionary is a name or it opens the sentence; a word without
+/// one stays, a name by its capitals
+fn lower_case_word(token: &str, analyses: &[Analysis], opening: bool) -> Option<String> {
+    let known = analyses
+        .iter()
+        .find(|analysis| analysis.source != Source::Rule)?;
+    let name = known.lemma.chars().next().is_some_and(char::is_uppercase);
+    let mut chars = token.chars().flat_map(char::to_lowercase);
+    let initial: String = match name || opening {
+        true => chars.next()?.to_uppercase().collect(),
+        false => String::new(),
+    };
+    Some(initial + &chars.collect::<String>())
 }
 
 /// A query in the terms of the dictionary: invisible characters are dropped, a combining mark

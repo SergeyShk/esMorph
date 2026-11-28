@@ -190,11 +190,13 @@ impl Dictionary {
         let verb = host.as_ref().is_some_and(|analysis| {
             (self.ud_tag(analysis.ud)).is_some_and(|tag| matches!(tag.pos(), "VERB" | "AUX"))
         });
+        let enclitic_host = host.clone().filter(|_| verb && !rest.is_empty());
         fields.push(self.fields(first, host));
         for (number, word) in rest.iter().enumerate() {
             let word = word.as_ref();
             let analyses = self.analyze(word);
-            let pronoun = verb && clitics::is_clitic(&word.to_lowercase());
+            let lower = word.to_lowercase();
+            let pronoun = verb && clitics::is_clitic(&lower);
             // A clitic before an accusative of the third person is a dative: `se` of `díselo`
             let dative = (rest.get(number + 1)).is_some_and(|next| {
                 matches!(
@@ -210,13 +212,20 @@ impl Dictionary {
             let case = |analysis: &&Analysis| {
                 (self.ud_tag(analysis.ud)).is_some_and(|tag| tag.feat("Case") == Some("Dat"))
             };
+            // ... and one of the first or the second person has the case its verb gives
+            let by_verb = (enclitic_host.as_ref())
+                .filter(|_| !dative)
+                .and_then(|host| self.enclitic_case(&lower, host));
             let analysis = if pronoun {
                 let personal: Vec<&Analysis> = analyses.iter().filter(personal).collect();
-                let datives: Vec<Analysis> = (personal.iter())
-                    .filter(|analysis| dative && case(analysis))
+                let chosen: Vec<Analysis> = (personal.iter())
+                    .filter(|analysis| match by_verb {
+                        Some((case, reflexive)) => self.has_case(analysis, case, reflexive),
+                        None => dative && case(analysis),
+                    })
                     .map(|&analysis| analysis.clone())
                     .collect();
-                most_probable(datives)
+                most_probable(chosen)
                     .or_else(|| most_probable(personal.into_iter().cloned().collect()))
             } else {
                 None
@@ -619,6 +628,12 @@ mod tests {
             !words[2].2.as_deref().unwrap().contains("Definite"),
             "{words:?}"
         );
+        // A clitic of the first or the second person has the case its verb gives
+        let clitic = |token, words: &[&str]| fields(token, words).pop().unwrap().2.unwrap();
+        assert!(clitic("llámame", &["llama", "me"]).starts_with("Case=Acc"));
+        assert!(!clitic("llámame", &["llama", "me"]).contains("Reflex"));
+        assert!(clitic("dime", &["di", "me"]).starts_with("Case=Dat"));
+        assert!(clitic("dedicarme", &["dedicar", "me"]).ends_with("Reflex=Yes"));
     }
 
     #[test]
