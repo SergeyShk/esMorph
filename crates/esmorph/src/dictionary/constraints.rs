@@ -102,6 +102,8 @@ const FULL_MODALS: [&str; 2] = ["querer", "saber"];
 const CLAUSE_END: [&str; 8] = [".", ";", ":", "?", "!", "¿", "¡", "que"];
 /// How many tokens after a modal verb its infinitive may come: `¿puede un país pedir`
 const INFINITIVE_REACH: usize = 10;
+/// How many words before the comma of `que` the clause of `tan` reaches
+const CONSEQUENCE_REACH: usize = 8;
 /// The least probability the model gives a word of the dictionary in a sentence in capitals that
 /// takes the place of a name by its capitals
 const CAPITALS_SHARE: f64 = 0.05;
@@ -216,6 +218,8 @@ impl Dictionary {
                 .or_else(|| self.clitic_case(&lower, sentence, at))
                 .or_else(|| self.locution_verb(&lower, sentence, at))
                 .or_else(|| self.ser_ir(&lower, sentence, at))
+                .or_else(|| self.consecutive_que(&lower, sentence, at))
+                .or_else(|| self.basta(&lower, sentence, at))
                 .or_else(|| self.verb_after(words, &lower, sentence, at))
                 .or_else(|| self.opening_word(words, sentence, at, start))
                 .or_else(|| self.question_verb(words, sentence, at))
@@ -631,6 +635,51 @@ impl Dictionary {
         sentence[at].iter().position(|analysis| {
             self.pos(analysis) == "VERB" && self.has(analysis, "VerbForm", "Inf")
         })
+    }
+
+    /// `que` after a comma is the conjunction of the consequence in a clause with `tan` and an
+    /// adjective or an adverb, or after `tanto` and a noun: `tan cierto es eso, que`, `con tanta
+    /// premura, que`, not `tan solo cinco países, que`
+    fn consecutive_que(
+        &self,
+        lower: &[String],
+        sentence: &[Vec<Analysis>],
+        at: usize,
+    ) -> Option<usize> {
+        if lower[at] != "que" || at < 3 || lower[at - 1] != "," {
+            return None;
+        }
+        let tan = (at.saturating_sub(CONSEQUENCE_REACH + 1)..at - 2)
+            .rev()
+            .take_while(|&before| lower[before].chars().any(char::is_alphanumeric))
+            .any(|before| {
+                lower[before] == "tan"
+                    && !matches!(lower[before + 1].as_str(), "solo" | "sólo")
+                    && matches!(self.top_pos(sentence, before + 1), "ADJ" | "ADV")
+            });
+        let tanto = matches!(
+            lower[at - 3].as_str(),
+            "tanto" | "tanta" | "tantos" | "tantas"
+        ) && self.top_pos(sentence, at - 2) == "NOUN";
+        if !(tan || tanto) || self.top_pos(sentence, at) == "SCONJ" {
+            return None;
+        }
+        sentence[at]
+            .iter()
+            .position(|analysis| self.pos(analysis) == "SCONJ")
+    }
+
+    /// `basta` alone in its sentence or with `ya` is the verb `bastar`: `¡Basta!`, `Basta ya.`
+    fn basta(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> Option<usize> {
+        let alone = lower.iter().enumerate().all(|(other, word)| {
+            other == at || word == "ya" || !word.chars().any(char::is_alphanumeric)
+        });
+        if lower[at] != "basta" || !alone || self.top_pos(sentence, at) == "VERB" {
+            return None;
+        }
+        sentence[at]
+            .iter()
+            .position(|analysis| analysis.lemma == "bastar" && self.pos(analysis) == "VERB")
     }
 
     /// A form of `ser` and `ir` is `ir` after a reflexive clitic or with it as an enclitic but

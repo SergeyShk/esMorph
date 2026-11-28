@@ -1129,6 +1129,12 @@ def test_analyze_sentence(morph):
         ("Hay partido hoy .", 1, ("partido", "NOUN")),
         ("Yo la amo .", 2, ("amar", "VERB")),
         ("Te lo juro y lo mato .", 5, ("matar", "VERB")),
+        # `que` of the consequence after `tan` and `tanto`, not after `tan solo`; `basta` alone
+        ("Tan cierto es eso , que ahí tienes la prueba .", 5, ("que", "SCONJ")),
+        ("Llegó con tanta premura , que nadie lo vio .", 5, ("que", "SCONJ")),
+        ("Marcha con tan sólo cinco países , que formarían una unión .", 7, ("que", "PRON")),
+        ("¡ Basta !", 1, ("bastar", "VERB")),
+        ("¡ Basta ya !", 1, ("bastar", "VERB")),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):
