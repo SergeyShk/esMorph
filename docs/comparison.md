@@ -1,6 +1,6 @@
 # Comparison
 
-esMorph gives all the analyses of a word, the most probable first, and orders them by the sentence with its context model. In context its first analysis has the right part of speech, features and lemma all together for 95.85 % of the words of AnCora, as often as spaCy `es_core_news_sm` trained on it, and more often than spaCy and Stanza on PUD and COSER, new to all of them; its lemma is right more often than that of every other system on AnCora and COSER. Without context its first lemma is right more often than that of simplemma on all three UD test sets, and an analysis with the right part of speech and lemma is among its analyses for 97-99 % of words. It conjugates verbs more accurately than ablaut and verbecc. It analyzes 188 thousand tokens per second in context, 3.8 times faster than spaCy, and 1.8 million without, answers a short text together with loading in 3.7 ms, and every further process with the same dictionary adds 5.8 MB of memory.
+esMorph gives all the analyses of a word, the most probable first, and orders them by the sentence with its context model. In context its first analysis has the right part of speech, features and lemma all together for 95.85 % of the words of AnCora, as often as spaCy `es_core_news_sm` trained on it, and more often than spaCy and Stanza on PUD and COSER, new to all of them; its lemma is right more often than that of every other system on AnCora and COSER. Without context its first lemma is right more often than that of simplemma on all three UD test sets, and an analysis with the right part of speech and lemma is among its analyses for 97-99 % of words. It conjugates verbs more accurately than ablaut and verbecc. It analyzes 189 thousand tokens per second in context, 3.9 times faster than spaCy, and 1.7 million without, answers a short text together with loading in 3.9 ms, and every further process with the same dictionary adds 5.9 MB of memory.
 
 ## Quality { #quality }
 
@@ -84,17 +84,17 @@ The time to analyze a text together with importing and loading the system in a n
 
 ![Text analysis time with loading by text size](img/speed.svg)
 
-On a short text almost all the time goes to loading: esMorph answers in 3.7 ms and in 5.4 ms in context, simplemma in 0.32 s, spaCy in 0.83 s, Stanza in 1.7 s. On a long text the analysis speed decides, tokens per second without loading, more is better:
+On a short text almost all the time goes to loading: esMorph answers in 3.9 ms and in 5.7 ms in context, simplemma in 0.33 s, spaCy in 0.83 s, Stanza in 1.7 s. On a long text the analysis speed decides, tokens per second without loading, more is better:
 
 | System | Tokens per second |
 | :----- | :---------------- |
-| simplemma, lemmas only | 2,545,454 |
-| esMorph | 1,776,978 |
-| esMorph in context | 187,550 |
-| spaCy es_core_news_sm | 49,058 |
-| Stanza | 2,948 |
+| simplemma, lemmas only | 2,467,980 |
+| esMorph | 1,670,350 |
+| esMorph in context | 189,408 |
+| spaCy es_core_news_sm | 49,030 |
+| Stanza | 2,945 |
 
-esMorph gives all the analyses of a word, with features and probabilities; its lemmatization alone is almost as fast as simplemma, see [Operations](#operations).
+esMorph gives all the analyses of a word, with features and probabilities; its lemmatization alone is 12 % slower than simplemma, see [Operations](#operations).
 
 ### Operations { #operations }
 
@@ -102,26 +102,26 @@ Thousands of words, analyses or tables per second, more is better:
 
 | Operation | esMorph | simplemma | ablaut | verbecc |
 | :-------- | :------ | :-------- | :----- | :------ |
-| Analysis of a word form: `analyze` in a loop | 1,106 | - | - | - |
-| Analysis of a list: `analyze_many` | 1,692 | - | - | - |
-| Analysis of sentences in context: `analyze_sentence`, tokens | 164 | - | - | - |
-| Lemmatization: `lemmatize`, `lemmatize(word, lang="es")` | 1,940 | 2,264 | - | - |
-| Lemmatization in 4 threads: `lemmatize` | 6,493 | - | - | - |
-| Form of a noun or an adjective: `inflect(Number="Plur")` | 1,644 | - | - | - |
-| Form of a verb: `inflect(Mood="Sub", Tense="Pres", Person="1", Number="Sing")` | 584 | - | - | - |
-| Conjugation table: `forms()`, `conjugate(lemma)` | 111 | - | 1.8 | 0.9 |
+| Analysis of a word form: `analyze` in a loop | 1,074 | - | - | - |
+| Analysis of a list: `analyze_many` | 1,664 | - | - | - |
+| Analysis of sentences in context: `analyze_sentence`, tokens | 166 | - | - | - |
+| Lemmatization: `lemmatize`, `lemmatize(word, lang="es")` | 1,915 | 2,185 | - | - |
+| Lemmatization in 4 threads: `lemmatize` | 6,484 | - | - | - |
+| Form of a noun or an adjective: `inflect(Number="Plur")` | 1,534 | - | - | - |
+| Form of a verb: `inflect(Mood="Sub", Tense="Pres", Person="1", Number="Sing")` | 585 | - | - | - |
+| Conjugation table: `forms()`, `conjugate(lemma)` | 113 | - | 1.7 | 0.9 |
 
-simplemma keeps its answers in a cache: with the cache filled by an earlier run over the same words it lemmatizes 5.6 million words per second. ablaut and verbecc build a form only as part of the whole table. `lemmatize` releases the GIL, so threads sharing one analyzer run in parallel.
+simplemma keeps its answers in a cache: with the cache filled by an earlier run over the same words it lemmatizes 5.8 million words per second. ablaut and verbecc build a form only as part of the whole table. `lemmatize` releases the GIL, so threads sharing one analyzer run in parallel.
 
 ## Loading and memory { #memory }
 
 | | esMorph | simplemma | spaCy es_core_news_sm | Stanza |
 | :- | :------ | :-------- | :-------------------- | :----- |
-| Import and loading | 3.8 ms | 0.33 s | 0.96 s | 1.9 s |
-| Growth of process memory | 12.6 MB | 131 MB | 305 MB | 578 MB |
-| Every further process | 5.8 MB | 129 MB | 359 MB | 1.6 GB |
+| Import and loading | 3.7 ms | 0.33 s | 0.96 s | 1.9 s |
+| Growth of process memory | 12.5 MB | 131 MB | 305 MB | 578 MB |
+| Every further process | 5.9 MB | 129 MB | 359 MB | 1.6 GB |
 
-The dictionary file of esMorph is mapped into memory, so `multiprocessing` or joblib processes and web server workers share it: most of the 12.6 MB of the first process is the dictionary, and every further process adds only its own tables, models and analyses. The context model is read on the first analysis of a sentence: about 2 ms and 4 MB more; the model of unknown words on the first guessed word: about 1.5 ms and 1.4 MB more. Simultaneous first calls of an analyzer from several threads build a model once.
+The dictionary file of esMorph is mapped into memory, so `multiprocessing` or joblib processes and web server workers share it: most of the 12.5 MB of the first process is the dictionary, and every further process adds only its own tables, models and analyses. The context model is read on the first analysis of a sentence: about 2 ms and 4 MB more; the model of unknown words on the first guessed word: about 1.5 ms and 1.4 MB more. Simultaneous first calls of an analyzer from several threads build a model once.
 
 ## How it was measured { #method }
 

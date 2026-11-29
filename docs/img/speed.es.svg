@@ -23,48 +23,48 @@
 <text x="540.0" y="388" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">50 000</text>
 <text x="305.0" y="412" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">tokens</text>
 <text x="16" y="195.0" transform="rotate(-90 16 195.0)" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">segundos</text>
-<polyline points="70.0,330.5 197.1,330.7 324.1,323.8 451.2,295.4 540.0,251.8" fill="none" stroke="#e53935" stroke-width="2"/>
-<circle cx="70.0" cy="330.5" r="4.5" fill="#e53935"/>
-<circle cx="197.1" cy="330.7" r="4.5" fill="#e53935"/>
-<circle cx="324.1" cy="323.8" r="4.5" fill="#e53935"/>
-<circle cx="451.2" cy="295.4" r="4.5" fill="#e53935"/>
-<circle cx="540.0" cy="251.8" r="4.5" fill="#e53935"/>
+<polyline points="70.0,328.7 197.1,328.5 324.1,324.4 451.2,293.7 540.0,249.3" fill="none" stroke="#e53935" stroke-width="2"/>
+<circle cx="70.0" cy="328.7" r="4.5" fill="#e53935"/>
+<circle cx="197.1" cy="328.5" r="4.5" fill="#e53935"/>
+<circle cx="324.1" cy="324.4" r="4.5" fill="#e53935"/>
+<circle cx="451.2" cy="293.7" r="4.5" fill="#e53935"/>
+<circle cx="540.0" cy="249.3" r="4.5" fill="#e53935"/>
 <line x1="556" y1="30" x2="580" y2="30" stroke="#e53935" stroke-width="2"/>
 <circle cx="568.0" cy="30.0" r="4.5" fill="#e53935"/>
 <text x="588" y="34" font-family="sans-serif" font-size="13" fill="#888">esMorph</text>
-<polyline points="70.0,318.6 197.1,313.7 324.1,295.7 451.2,243.9 540.0,199.5" fill="none" stroke="#e53935" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="70.0" cy="318.6" r="4.5" fill="#e53935"/>
-<circle cx="197.1" cy="313.7" r="4.5" fill="#e53935"/>
-<circle cx="324.1" cy="295.7" r="4.5" fill="#e53935"/>
-<circle cx="451.2" cy="243.9" r="4.5" fill="#e53935"/>
+<polyline points="70.0,317.0 197.1,314.7 324.1,296.7 451.2,244.7 540.0,199.5" fill="none" stroke="#e53935" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="70.0" cy="317.0" r="4.5" fill="#e53935"/>
+<circle cx="197.1" cy="314.7" r="4.5" fill="#e53935"/>
+<circle cx="324.1" cy="296.7" r="4.5" fill="#e53935"/>
+<circle cx="451.2" cy="244.7" r="4.5" fill="#e53935"/>
 <circle cx="540.0" cy="199.5" r="4.5" fill="#e53935"/>
 <line x1="556" y1="52" x2="580" y2="52" stroke="#e53935" stroke-width="2" stroke-dasharray="6 4"/>
 <circle cx="568.0" cy="52.0" r="4.5" fill="#e53935"/>
 <text x="588" y="56" font-family="sans-serif" font-size="13" fill="#888">esMorph en contexto</text>
-<polyline points="70.0,195.1 197.1,195.1 324.1,195.7 451.2,195.7 540.0,193.5" fill="none" stroke="#2a78d6" stroke-width="2"/>
-<rect x="66.0" y="191.1" width="8" height="8" fill="#2a78d6"/>
-<rect x="193.1" y="191.1" width="8" height="8" fill="#2a78d6"/>
-<rect x="320.1" y="191.7" width="8" height="8" fill="#2a78d6"/>
-<rect x="447.2" y="191.7" width="8" height="8" fill="#2a78d6"/>
+<polyline points="70.0,193.6 197.1,191.0 324.1,192.7 451.2,193.8 540.0,193.5" fill="none" stroke="#2a78d6" stroke-width="2"/>
+<rect x="66.0" y="189.6" width="8" height="8" fill="#2a78d6"/>
+<rect x="193.1" y="187.0" width="8" height="8" fill="#2a78d6"/>
+<rect x="320.1" y="188.7" width="8" height="8" fill="#2a78d6"/>
+<rect x="447.2" y="189.8" width="8" height="8" fill="#2a78d6"/>
 <rect x="536.0" y="189.5" width="8" height="8" fill="#2a78d6"/>
 <line x1="556" y1="74" x2="580" y2="74" stroke="#2a78d6" stroke-width="2"/>
 <rect x="564.0" y="70.0" width="8" height="8" fill="#2a78d6"/>
 <text x="588" y="78" font-family="sans-serif" font-size="13" fill="#888">simplemma</text>
-<polyline points="70.0,165.9 197.1,165.0 324.1,164.3 451.2,156.0 540.0,135.7" fill="none" stroke="#199e70" stroke-width="2"/>
-<polygon points="70.0,160.9 75.0,169.9 65.0,169.9" fill="#199e70"/>
+<polyline points="70.0,165.8 197.1,165.0 324.1,164.3 451.2,153.2 540.0,134.8" fill="none" stroke="#199e70" stroke-width="2"/>
+<polygon points="70.0,160.8 75.0,169.8 65.0,169.8" fill="#199e70"/>
 <polygon points="197.1,160.0 202.1,169.0 192.1,169.0" fill="#199e70"/>
 <polygon points="324.1,159.3 329.1,168.3 319.1,168.3" fill="#199e70"/>
-<polygon points="451.2,151.0 456.2,160.0 446.2,160.0" fill="#199e70"/>
-<polygon points="540.0,130.7 545.0,139.7 535.0,139.7" fill="#199e70"/>
+<polygon points="451.2,148.2 456.2,157.2 446.2,157.2" fill="#199e70"/>
+<polygon points="540.0,129.8 545.0,138.8 535.0,138.8" fill="#199e70"/>
 <line x1="556" y1="96" x2="580" y2="96" stroke="#199e70" stroke-width="2"/>
 <polygon points="568.0,91.0 573.0,100.0 563.0,100.0" fill="#199e70"/>
 <text x="588" y="100" font-family="sans-serif" font-size="13" fill="#888">spaCy es_core_news_sm</text>
-<polyline points="70.0,143.8 197.1,140.4 324.1,135.7 451.2,107.7 540.0,70.3" fill="none" stroke="#c98500" stroke-width="2"/>
-<polygon points="70.0,138.3 75.5,143.8 70.0,149.3 64.5,143.8" fill="#c98500"/>
-<polygon points="197.1,134.9 202.6,140.4 197.1,145.9 191.6,140.4" fill="#c98500"/>
-<polygon points="324.1,130.2 329.6,135.7 324.1,141.2 318.6,135.7" fill="#c98500"/>
-<polygon points="451.2,102.2 456.7,107.7 451.2,113.2 445.7,107.7" fill="#c98500"/>
-<polygon points="540.0,64.8 545.5,70.3 540.0,75.8 534.5,70.3" fill="#c98500"/>
+<polyline points="70.0,143.1 197.1,139.4 324.1,135.6 451.2,107.1 540.0,70.1" fill="none" stroke="#c98500" stroke-width="2"/>
+<polygon points="70.0,137.6 75.5,143.1 70.0,148.6 64.5,143.1" fill="#c98500"/>
+<polygon points="197.1,133.9 202.6,139.4 197.1,144.9 191.6,139.4" fill="#c98500"/>
+<polygon points="324.1,130.1 329.6,135.6 324.1,141.1 318.6,135.6" fill="#c98500"/>
+<polygon points="451.2,101.6 456.7,107.1 451.2,112.6 445.7,107.1" fill="#c98500"/>
+<polygon points="540.0,64.6 545.5,70.1 540.0,75.6 534.5,70.1" fill="#c98500"/>
 <line x1="556" y1="118" x2="580" y2="118" stroke="#c98500" stroke-width="2"/>
 <polygon points="568.0,112.5 573.5,118.0 568.0,123.5 562.5,118.0" fill="#c98500"/>
 <text x="588" y="122" font-family="sans-serif" font-size="13" fill="#888">Stanza</text>
