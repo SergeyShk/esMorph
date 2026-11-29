@@ -214,7 +214,8 @@ impl Dictionary {
         let verb = host.as_ref().is_some_and(|analysis| {
             (self.ud_tag(analysis.ud)).is_some_and(|tag| matches!(tag.pos(), "VERB" | "AUX"))
         });
-        let enclitic_host = host.clone().filter(|_| verb && !rest.is_empty());
+        // Cloned only for a verb with clitics, not for every token
+        let enclitic_host = (verb && !rest.is_empty()).then(|| host.clone()).flatten();
         fields.push(self.fields(first, host));
         for (number, word) in rest.iter().enumerate() {
             let word = word.as_ref();
