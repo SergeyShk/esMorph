@@ -905,7 +905,7 @@
 
 
 <h1 id="modelos">Modelos<a class="headerlink" href="#modelos" title="Permanent link">&para;</a></h1>
-<p>esMorph busca los análisis de una palabra en su diccionario y usa dos pequeñas redes neuronales: el modelo de contexto elige el análisis de una palabra según su oración, y el modelo de paradigmas estima los análisis de una palabra que el diccionario no tiene. Los dos funcionan en el núcleo de Rust sin otras bibliotecas, y sus pesos son secciones del archivo del diccionario.</p>
+<p>esMorph busca los análisis de una palabra en su diccionario y usa dos pequeñas redes neuronales: el modelo de contexto elige el análisis de una palabra según su oración, y el modelo de paradigmas adivina los análisis de una palabra que el diccionario no tiene. Los dos funcionan en el núcleo de Rust sin otras bibliotecas, y sus pesos son secciones del archivo del diccionario.</p>
 <h2 id="context">Modelo de contexto<a class="headerlink" href="#context" title="Permanent link">&para;</a></h2>
 <p>Una palabra como <code>vino</code> es un sustantivo o un verbo, <code>la</code> un artículo o un pronombre, <code>como</code> una conjunción o un verbo. Sin contexto el diccionario ordena los análisis de una palabra según la frecuencia con que los tienen los treebanks UD Spanish AnCora y GSD; <a href="../analyzer/#analyze_sentence"><code>analyze_sentence</code></a>, <a href="../analyzer/#annotate"><code>annotate</code></a> y el <a href="../cli/">comando</a> los ordenan según la oración:</p>
 <p><img alt="Las probabilidades de los análisis de «vino» sin contexto y en dos oraciones" src="../img/choice.svg" /></p>
@@ -913,12 +913,12 @@
 <p><img alt="El modelo de contexto: de los rasgos de un token a las probabilidades de sus análisis" src="../img/context.svg" /></p>
 <p>El modelo aprendió con las partes de entrenamiento de AnCora (todos los rasgos y el lema) y de GSD (solo la categoría, llevada a las convenciones de AnCora), y la época se eligió en la parte de desarrollo de AnCora.</p>
 <h2 id="paradigm">Modelo de paradigmas<a class="headerlink" href="#paradigm" title="Permanent link">&para;</a></h2>
-<p>Una palabra en minúsculas que el diccionario no tiene se <a href="../analysis/#guess">estima</a> por las palabras del diccionario con las mismas terminaciones: sus formas y tablas de flexión son sus candidatos. El modelo lee las letras de la palabra desde el final y puntúa cada candidato según su etiqueta, los sufijos de su lema y de su forma, la longitud de su terminación y cuántas palabras del diccionario la tienen. Aprendió de las palabras del propio diccionario, cada una estimada como si el diccionario no la tuviera, y prefiere los rasgos que los treebanks tienen con más frecuencia.</p>
+<p>Una palabra en minúsculas que el diccionario no tiene se <a href="../analysis/#guess">adivina</a> por las palabras del diccionario con las mismas terminaciones: sus formas y tablas de flexión son sus candidatos. El modelo lee las letras de la palabra desde el final y puntúa cada candidato según su etiqueta, los sufijos de su lema y de su forma, la longitud de su terminación y cuántas palabras del diccionario la tienen. Aprendió de las palabras del propio diccionario, cada una adivinada como si el diccionario no la tuviera, y prefiere los rasgos que tienen con más frecuencia las palabras de los treebanks que el diccionario no tiene.</p>
 <p><img alt="El modelo de paradigmas: de las letras de una palabra y sus candidatos a las probabilidades de las formas" src="../img/paradigm.svg" /></p>
 <p>La frecuencia de una terminación por sí sola prefiere lo que son la mayoría de las palabras con ella; el modelo lee también el resto de la palabra:</p>
 <p><img alt="Los análisis de una palabra desconocida según la frecuencia de su terminación y según el modelo" src="../img/guess.svg" /></p>
 <h2 id="license">Licencia<a class="headerlink" href="#license" title="Permanent link">&para;</a></h2>
-<p>Los pesos del modelo de contexto derivan de UD Spanish AnCora (CC BY 4.0) y UD Spanish GSD (CC BY-SA 4.0), y los del modelo de paradigmas del diccionario (CC BY-SA 4.0); se distribuyen con el diccionario bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+<p>Los pesos del modelo de contexto derivan de UD Spanish AnCora (CC BY 4.0) y UD Spanish GSD (CC BY-SA 4.0), y los del modelo de paradigmas del diccionario (CC BY-SA 4.0) y de las etiquetas de sus palabras desconocidas en las partes de entrenamiento de ambos treebanks; se distribuyen con el diccionario bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
 
 
 

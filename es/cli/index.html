@@ -1027,7 +1027,7 @@
 <h1 id="el-comando-esmorph">El comando esmorph<a class="headerlink" href="#el-comando-esmorph" title="Permanent link">&para;</a></h1>
 <div class="highlight"><pre><span></span><code>esmorph<span class="w"> </span><span class="o">[</span>opciones<span class="o">]</span><span class="w"> </span><span class="o">[</span>archivo<span class="w"> </span>...<span class="o">]</span>
 </code></pre></div>
-<p>El comando analiza texto de archivos o de la entrada estándar y escribe los lemas, las categorías y los rasgos de <a href="https://universaldependencies.org/">Universal Dependencies</a> en uno de cuatro formatos. Se instala con el paquete (<code>pip install esmorph</code>) y también se ejecuta como <code>python -m esmorph</code>; sin Python, lo instala <code>cargo install esmorph --features cli</code>. Cada palabra recibe su análisis más probable en el contexto de su oración, como lo da <a href="../analyzer/#annotate"><code>annotate</code></a>: las palabras de un token multipalabra se analizan por el token. El núcleo en Rust analiza y escribe en un solo hilo, unos 190 mil tokens por segundo, y 1.6 millones con <code>--no-context</code>.</p>
+<p>El comando analiza texto de archivos o de la entrada estándar y escribe los lemas, las categorías y los rasgos de <a href="https://universaldependencies.org/">Universal Dependencies</a> en uno de cuatro formatos. Se instala con el paquete (<code>pip install esmorph</code>) y también se ejecuta como <code>python -m esmorph</code>; sin Python, lo instala <code>cargo install esmorph --features cli</code>. Cada palabra recibe su análisis más probable en el contexto de su oración, como lo da <a href="../analyzer/#annotate"><code>annotate</code></a>: las palabras de un token multipalabra se analizan por el token. El núcleo en Rust analiza y escribe en un solo hilo, unos 190 mil tokens por segundo, y 1.5 millones con <code>--no-context</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="nb">echo</span><span class="w"> </span><span class="s2">"Dime la verdad del caso."</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>esmorph
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>decir yo el verdad de el caso .
@@ -1130,7 +1130,7 @@ zajo    bajo    NOUN
 <div class="highlight"><pre><span></span><code><span class="nb">echo</span><span class="w"> </span><span class="s2">"Dime la verdad."</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>esmorph<span class="w"> </span>-f<span class="w"> </span>tsv
 </code></pre></div>
 <div class="highlight"><pre><span></span><code>Di  decir   VERB    Mood=Imp|Number=Sing|Person=2|VerbForm=Fin  1
-me  yo  PRON    Case=Dat|Number=Sing|Person=1|PrepCase=Npr|PronType=Prs 0.45766
+me  yo  PRON    Case=Dat|Number=Sing|Person=1|PrepCase=Npr|PronType=Prs 1
 la  el  DET Definite=Def|Gender=Fem|Number=Sing|PronType=Art    0.9986069820067113
 verdad  verdad  NOUN    Gender=Fem|Number=Sing  0.9999956462953765
 .   .   PUNCT   PunctType=Peri  1

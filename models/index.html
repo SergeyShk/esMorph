@@ -913,12 +913,12 @@
 <p><img alt="The context model: from the features of a token to the probabilities of its analyses" src="../img/context.svg" /></p>
 <p>The model learned on the training parts of AnCora (all the features and the lemma) and GSD (only the part of speech, brought to the conventions of AnCora), and the epoch was chosen on the development part of AnCora.</p>
 <h2 id="paradigm">Paradigm model<a class="headerlink" href="#paradigm" title="Permanent link">&para;</a></h2>
-<p>A lowercase word that the dictionary does not have is <a href="../analysis/#guess">guessed</a> by the words of the dictionary with the same endings: their forms and inflection tables are its candidates. The model reads the letters of the word from its end and scores every candidate by its tag, the suffixes of its lemma and of its form, the length of its ending and how many words of the dictionary have it. It learned from the words of the dictionary itself, each guessed as if the dictionary did not have it, and prefers the features that the treebanks have more often.</p>
+<p>A lowercase word that the dictionary does not have is <a href="../analysis/#guess">guessed</a> by the words of the dictionary with the same endings: their forms and inflection tables are its candidates. The model reads the letters of the word from its end and scores every candidate by its tag, the suffixes of its lemma and of its form, the length of its ending and how many words of the dictionary have it. It learned from the words of the dictionary itself, each guessed as if the dictionary did not have it, and prefers the features that the words the treebanks have and the dictionary has not have more often.</p>
 <p><img alt="The paradigm model: from the letters of a word and its candidates to the probabilities of the forms" src="../img/paradigm.svg" /></p>
 <p>The frequency of an ending alone prefers what most words with it are; the model also reads the rest of the word:</p>
 <p><img alt="The analyses of an unknown word by the frequency of its ending and by the model" src="../img/guess.svg" /></p>
 <h2 id="license">License<a class="headerlink" href="#license" title="Permanent link">&para;</a></h2>
-<p>The weights of the context model are derived from UD Spanish AnCora (CC BY 4.0) and UD Spanish GSD (CC BY-SA 4.0), and those of the paradigm model from the dictionary (CC BY-SA 4.0); they are distributed with the dictionary under the <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> license.</p>
+<p>The weights of the context model are derived from UD Spanish AnCora (CC BY 4.0) and UD Spanish GSD (CC BY-SA 4.0), and those of the paradigm model from the dictionary (CC BY-SA 4.0) and the tags of its unknown words in the training parts of both treebanks; they are distributed with the dictionary under the <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> license.</p>
 
 
 

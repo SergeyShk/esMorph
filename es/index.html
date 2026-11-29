@@ -972,7 +972,7 @@
 <li>
 <p><span class="twemoji lg middle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19.5 17c-.14 0-.26 0-.39.04L17.5 13.8c.45-.45.75-1.09.75-1.8a2.5 2.5 0 0 0-2.5-2.5c-.14 0-.25 0-.4.04L13.74 6.3c.47-.46.76-1.09.76-1.8a2.5 2.5 0 0 0-5 0c0 .7.29 1.34.76 1.79L8.65 9.54c-.15-.04-.26-.04-.4-.04a2.5 2.5 0 0 0-2.5 2.5c0 .71.29 1.34.75 1.79l-1.61 3.25C4.76 17 4.64 17 4.5 17a2.5 2.5 0 0 0 0 5A2.5 2.5 0 0 0 7 19.5c0-.7-.29-1.34-.76-1.79l1.62-3.25c.14.04.26.04.39.04s.25 0 .38-.04l1.63 3.25c-.47.45-.76 1.09-.76 1.79a2.5 2.5 0 0 0 5 0A2.5 2.5 0 0 0 12 17c-.13 0-.26 0-.39.04L10 13.8c.45-.45.75-1.09.75-1.8 0-.7-.29-1.33-.75-1.79l1.61-3.25c.13.04.26.04.39.04s.26 0 .39-.04L14 10.21a2.5 2.5 0 0 0 1.75 4.29c.13 0 .25 0 .38-.04l1.63 3.25c-.47.45-.76 1.09-.76 1.79a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0-2.5-2.5m-15 3.5c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1m8.5-1c0 .55-.45 1-1 1s-1-.45-1-1 .45-1 1-1 1 .45 1 1M7.25 12c0-.55.45-1 1-1s1 .45 1 1-.45 1-1 1-1-.45-1-1M11 4.5c0-.55.45-1 1-1s1 .45 1 1-.45 1-1 1-1-.45-1-1m3.75 7.5c0-.55.45-1 1-1s1 .45 1 1-.45 1-1 1-1-.45-1-1m4.75 8.5c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1"/></svg></span> <strong>Modelos</strong></p>
 <hr />
-<p>El modelo de contexto que elige el análisis según la oración y el modelo de paradigmas que estima las palabras desconocidas</p>
+<p>El modelo de contexto que elige el análisis según la oración y el modelo de paradigmas que adivina las palabras desconocidas</p>
 <p><a href="models/"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13.22 19.03a.75.75 0 0 1 0-1.06L18.19 13H3.75a.75.75 0 0 1 0-1.5h14.44l-4.97-4.97a.749.749 0 0 1 .326-1.275.75.75 0 0 1 .734.215l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0"/></svg></span> Modelos</a></p>
 </li>
 <li>
@@ -984,7 +984,7 @@
 </ul>
 </div>
 <h2 id="como-funciona">Cómo funciona<a class="headerlink" href="#como-funciona" title="Permanent link">&para;</a></h2>
-<p>El diccionario da todos los análisis de cada palabra con su frecuencia, y un pequeño modelo de contexto elige el análisis por las palabras vecinas; una palabra desconocida se estima con otro pequeño modelo (<a href="models/">Modelos</a>):</p>
+<p>El diccionario da todos los análisis de cada palabra con su frecuencia, y un pequeño modelo de contexto elige el análisis por las palabras vecinas; una palabra desconocida se adivina con otro pequeño modelo (<a href="models/">Modelos</a>):</p>
 <p><img alt="Los análisis del diccionario para «Ella vino ayer.» y la elección del modelo de contexto" src="img/pipeline.svg" /></p>
 <h2 id="instalacion">Instalación<a class="headerlink" href="#instalacion" title="Permanent link">&para;</a></h2>
 <p>Se requiere Python 3.11 o superior.</p>
@@ -1016,7 +1016,7 @@
 <details class="note">
 <summary>Estructura del proyecto</summary>
 <ul>
-<li><strong>crates/esmorph</strong> - el núcleo del analizador en Rust: formato del diccionario, construcción, análisis, reglas, estimación y flexión</li>
+<li><strong>crates/esmorph</strong> - el núcleo del analizador en Rust: formato del diccionario, construcción, análisis, reglas, adivinación y flexión</li>
 <li><strong>crates/esmorph-build</strong> - la construcción del diccionario a partir de la exportación de Wiktionary y los recuentos de los treebanks</li>
 <li><strong>crates/esmorph-dict-es</strong> - el crate con el diccionario para <code>esmorph</code> en crates.io</li>
 <li><strong>crates/esmorph-py</strong> - el módulo de Python <code>esmorph._esmorph</code> sobre PyO3</li>
