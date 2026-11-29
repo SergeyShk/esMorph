@@ -214,13 +214,13 @@ The share of words whose first analysis has the right lemma, and the right part 
 
 | System | Lemma, AnCora | Lemma, PUD | Lemma, COSER | All together, AnCora | All together, PUD | All together, COSER | Tokens per second |
 | :----- | :------------ | :--------- | :----------- | :------------------- | :---------------- | :------------------ | :---------------- |
-| esMorph | 97.83 | 97.70 | 94.94 | 90.32 | 87.71 | 84.73 | 1,788,587 |
-| esMorph in context | **99.31** | 97.71 | **96.81** | 95.85 | **88.26** | **90.32** | 187,642 |
-| simplemma | 96.96 | 96.96 | 93.50 | - | - | - | **2,693,270** |
-| spaCy es_core_news_sm | 98.61 | 96.69 | 93.39 | 95.85 | 84.22 | 85.82 | 49,381 |
-| Stanza | 99.20 | **97.80** | 94.98 | **97.51** | 86.68 | 89.19 | 3,092 |
+| esMorph | 97.83 | 97.70 | 94.94 | 90.32 | 87.71 | 84.73 | 1,776,978 |
+| esMorph in context | **99.31** | 97.71 | **96.81** | 95.85 | **88.26** | **90.32** | 187,550 |
+| simplemma | 96.96 | 96.96 | 93.50 | - | - | - | **2,545,454** |
+| spaCy es_core_news_sm | 98.61 | 96.69 | 93.39 | 95.85 | 84.22 | 85.82 | 49,058 |
+| Stanza | 99.20 | **97.80** | 94.98 | **97.51** | 86.68 | 89.19 | 2,948 |
 
-In context esMorph chooses the analysis by the sentence, as spaCy and Stanza do; they are trained on AnCora and lead on it in features, and Stanza all together, while on PUD and COSER, new to all of them, the part of speech, features and lemma of esMorph are right together more often. An analysis with the right part of speech and lemma is among the analyses of esMorph for 97-99 % of words. It gives the gold form of 99.66, 93.29 and 95.55 % of the verbs of AnCora, PUD and COSER, against 98.89, 92.71 and 93.61 % of ablaut. A short text together with loading takes 3.6 ms against 0.31-1.7 s, and every further process with the same dictionary adds 5.8 MB of memory. Measured on Apple M3 Pro, Python 3.11.
+In context esMorph chooses the analysis by the sentence, as spaCy and Stanza do; they are trained on AnCora and lead on it in features, and Stanza all together, while on PUD and COSER, new to all of them, the part of speech, features and lemma of esMorph are right together more often. An analysis with the right part of speech and lemma is among the analyses of esMorph for 97-99 % of words. It gives the gold form of 99.66, 93.29 and 95.55 % of the verbs of AnCora, PUD and COSER, against 98.89, 92.71 and 93.61 % of ablaut. A short text together with loading takes 3.7 ms against 0.32-1.7 s, and every further process with the same dictionary adds 5.8 MB of memory. Measured on Apple M3 Pro, Python 3.11.
 
 See the [documentation](https://sergeyshk.github.io/esMorph/comparison/): all the scores, verb inflection, the chart of speed by the size of the text, memory and how it was measured.
 

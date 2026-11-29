@@ -1,6 +1,6 @@
 # Comparison
 
-esMorph gives all the analyses of a word, the most probable first, and orders them by the sentence with its context model. In context its first analysis has the right part of speech, features and lemma all together for 95.85 % of the words of AnCora, as often as spaCy `es_core_news_sm` trained on it, and more often than spaCy and Stanza on PUD and COSER, new to all of them; its lemma is right more often than that of every other system on AnCora and COSER. Without context its first lemma is right more often than that of simplemma on all three UD test sets, and an analysis with the right part of speech and lemma is among its analyses for 97-99 % of words. It conjugates verbs more accurately than ablaut and verbecc. It analyzes 188 thousand tokens per second in context, 3.8 times faster than spaCy, and 1.8 million without, answers a short text together with loading in 3.6 ms, and every further process with the same dictionary adds 5.8 MB of memory.
+esMorph gives all the analyses of a word, the most probable first, and orders them by the sentence with its context model. In context its first analysis has the right part of speech, features and lemma all together for 95.85 % of the words of AnCora, as often as spaCy `es_core_news_sm` trained on it, and more often than spaCy and Stanza on PUD and COSER, new to all of them; its lemma is right more often than that of every other system on AnCora and COSER. Without context its first lemma is right more often than that of simplemma on all three UD test sets, and an analysis with the right part of speech and lemma is among its analyses for 97-99 % of words. It conjugates verbs more accurately than ablaut and verbecc. It analyzes 188 thousand tokens per second in context, 3.8 times faster than spaCy, and 1.8 million without, answers a short text together with loading in 3.7 ms, and every further process with the same dictionary adds 5.8 MB of memory.
 
 ## Quality { #quality }
 
@@ -72,7 +72,7 @@ The share of verbs whose form the system gives for their gold lemma and features
 | :----- | :----- | :-- | :---- |
 | esMorph | **99.66** | **93.29** | **95.55** |
 | ablaut | 98.89 | 92.71 | 93.61 |
-| verbecc | 95.39 | 92.91 | 93.53 |
+| verbecc | 95.41 | 92.81 | 93.45 |
 
 On AnCora most misses of ablaut and verbecc are the third person singular of the present of `haber`: ablaut gives only `ha` and verbecc only `hay`, while esMorph has both, `ha` of the auxiliary and `hay` of the verb; verbecc also fails on `pasar`, `resultar` and `suceder`, which count as misses. On PUD most misses of all three are a convention: the auxiliaries `ha` and `había` of compound tenses have `Tense=Past`; COSER has spoken forms such as `trabajao` and `tá`. For the imperfect subjunctive esMorph and ablaut give the form in `-ra` (`fuera`), so a form in `-se` (`fuese`) is a miss for them.
 
@@ -84,15 +84,15 @@ The time to analyze a text together with importing and loading the system in a n
 
 ![Text analysis time with loading by text size](img/speed.svg)
 
-On a short text almost all the time goes to loading: esMorph answers in 3.6 ms and in 5.5 ms in context, simplemma in 0.31 s, spaCy in 0.82 s, Stanza in 1.7 s. On a long text the analysis speed decides, tokens per second without loading, more is better:
+On a short text almost all the time goes to loading: esMorph answers in 3.7 ms and in 5.4 ms in context, simplemma in 0.32 s, spaCy in 0.83 s, Stanza in 1.7 s. On a long text the analysis speed decides, tokens per second without loading, more is better:
 
 | System | Tokens per second |
 | :----- | :---------------- |
-| simplemma, lemmas only | 2,693,270 |
-| esMorph | 1,788,587 |
-| esMorph in context | 187,642 |
-| spaCy es_core_news_sm | 49,381 |
-| Stanza | 3,092 |
+| simplemma, lemmas only | 2,545,454 |
+| esMorph | 1,776,978 |
+| esMorph in context | 187,550 |
+| spaCy es_core_news_sm | 49,058 |
+| Stanza | 2,948 |
 
 esMorph gives all the analyses of a word, with features and probabilities; its lemmatization alone is almost as fast as simplemma, see [Operations](#operations).
 
@@ -105,13 +105,13 @@ Thousands of words, analyses or tables per second, more is better:
 | Analysis of a word form: `analyze` in a loop | 1,106 | - | - | - |
 | Analysis of a list: `analyze_many` | 1,692 | - | - | - |
 | Analysis of sentences in context: `analyze_sentence`, tokens | 164 | - | - | - |
-| Lemmatization: `lemmatize`, `lemmatize(word, lang="es")` | 1,940 | 2,116 | - | - |
+| Lemmatization: `lemmatize`, `lemmatize(word, lang="es")` | 1,940 | 2,264 | - | - |
 | Lemmatization in 4 threads: `lemmatize` | 6,493 | - | - | - |
 | Form of a noun or an adjective: `inflect(Number="Plur")` | 1,644 | - | - | - |
 | Form of a verb: `inflect(Mood="Sub", Tense="Pres", Person="1", Number="Sing")` | 584 | - | - | - |
-| Conjugation table: `forms()`, `conjugate(lemma)` | 111 | - | 1.7 | 0.9 |
+| Conjugation table: `forms()`, `conjugate(lemma)` | 111 | - | 1.8 | 0.9 |
 
-simplemma keeps its answers in a cache: with the cache filled by an earlier run over the same words it lemmatizes 5.5 million words per second. ablaut and verbecc build a form only as part of the whole table. `lemmatize` releases the GIL, so threads sharing one analyzer run in parallel.
+simplemma keeps its answers in a cache: with the cache filled by an earlier run over the same words it lemmatizes 5.6 million words per second. ablaut and verbecc build a form only as part of the whole table. `lemmatize` releases the GIL, so threads sharing one analyzer run in parallel.
 
 ## Loading and memory { #memory }
 

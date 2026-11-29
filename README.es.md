@@ -214,13 +214,13 @@ El porcentaje de palabras cuyo primer análisis tiene el lema correcto, y la cat
 
 | Sistema | Lema, AnCora | Lema, PUD | Lema, COSER | Todo a la vez, AnCora | Todo a la vez, PUD | Todo a la vez, COSER | Tokens por segundo |
 | :------ | :----------- | :-------- | :---------- | :-------------------- | :----------------- | :------------------- | :----------------- |
-| esMorph | 97.83 | 97.70 | 94.94 | 90.32 | 87.71 | 84.73 | 1 788 587 |
-| esMorph en contexto | **99.31** | 97.71 | **96.81** | 95.85 | **88.26** | **90.32** | 187 642 |
-| simplemma | 96.96 | 96.96 | 93.50 | - | - | - | **2 693 270** |
-| spaCy es_core_news_sm | 98.61 | 96.69 | 93.39 | 95.85 | 84.22 | 85.82 | 49 381 |
-| Stanza | 99.20 | **97.80** | 94.98 | **97.51** | 86.68 | 89.19 | 3092 |
+| esMorph | 97.83 | 97.70 | 94.94 | 90.32 | 87.71 | 84.73 | 1 776 978 |
+| esMorph en contexto | **99.31** | 97.71 | **96.81** | 95.85 | **88.26** | **90.32** | 187 550 |
+| simplemma | 96.96 | 96.96 | 93.50 | - | - | - | **2 545 454** |
+| spaCy es_core_news_sm | 98.61 | 96.69 | 93.39 | 95.85 | 84.22 | 85.82 | 49 058 |
+| Stanza | 99.20 | **97.80** | 94.98 | **97.51** | 86.68 | 89.19 | 2948 |
 
-En contexto esMorph elige el análisis por la oración, como spaCy y Stanza; ellos están entrenados en AnCora y allí van por delante en los rasgos, y Stanza en todo a la vez, mientras que en PUD y COSER, nuevos para todos, la categoría, los rasgos y el lema de esMorph aciertan a la vez más a menudo. Un análisis con la categoría y el lema correctos está entre los análisis de esMorph para el 97-99 % de las palabras. Da la forma de referencia del 99.66, el 93.29 y el 95.55 % de los verbos de AnCora, PUD y COSER, frente al 98.89, el 92.71 y el 93.61 % de ablaut. Un texto corto junto con la carga tarda 3.6 ms frente a 0.31-1.7 s, y cada proceso más con el mismo diccionario añade 5.8 MB de memoria. Medido en un Apple M3 Pro con Python 3.11.
+En contexto esMorph elige el análisis por la oración, como spaCy y Stanza; ellos están entrenados en AnCora y allí van por delante en los rasgos, y Stanza en todo a la vez, mientras que en PUD y COSER, nuevos para todos, la categoría, los rasgos y el lema de esMorph aciertan a la vez más a menudo. Un análisis con la categoría y el lema correctos está entre los análisis de esMorph para el 97-99 % de las palabras. Da la forma de referencia del 99.66, el 93.29 y el 95.55 % de los verbos de AnCora, PUD y COSER, frente al 98.89, el 92.71 y el 93.61 % de ablaut. Un texto corto junto con la carga tarda 3.7 ms frente a 0.32-1.7 s, y cada proceso más con el mismo diccionario añade 5.8 MB de memoria. Medido en un Apple M3 Pro con Python 3.11.
 
 Más detalles en la [documentación](https://sergeyshk.github.io/esMorph/es/comparison/): todas las métricas, la flexión de los verbos, la gráfica de la velocidad según el tamaño del texto, la memoria y cómo se midió.
 
