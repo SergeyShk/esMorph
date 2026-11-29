@@ -206,14 +206,15 @@ impl Dictionary {
         caps: bool,
     ) {
         let lower: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
-        // Twice: a rule that looks ahead (`modal`, `clitic_case`) sees the words after it as the
-        // rules chose them, not as the model read them (`te habrá dicho`, `debo decir`)
-        for _ in 0..2 {
+        // Again when a rule chose: a rule that looks ahead (`modal`, `clitic_case`) sees the words
+        // after it as the rules chose them, not as the model read them (`te habrá dicho`, `debo
+        // decir`)
+        if self.constrain_once(words, &lower, sentence, shares, start, caps) {
             self.constrain_once(words, &lower, sentence, shares, start, caps);
         }
     }
 
-    /// One pass of `constrain` over the words of a sentence
+    /// One pass of `constrain` over the words of a sentence; whether it moved an analysis
     fn constrain_once(
         &self,
         words: &[&str],
@@ -222,7 +223,8 @@ impl Dictionary {
         shares: &[Vec<(String, f64)>],
         start: bool,
         caps: bool,
-    ) {
+    ) -> bool {
+        let mut moved = false;
         for at in 0..sentence.len() {
             let chosen = self
                 .capitals_word(words[at], &sentence[at], caps)
@@ -246,6 +248,7 @@ impl Dictionary {
                 .or_else(|| self.name_without_accent(words, sentence, at, start));
             if let Some(index) = chosen {
                 promote(&mut sentence[at], index);
+                moved |= index > 0;
             }
             // Also of the verb a rule chose: `no temas` is `temer`, not `temar`
             let after_clitic = at > 0
@@ -261,8 +264,10 @@ impl Dictionary {
                 before_infinitive,
             ) {
                 promote(&mut sentence[at], index);
+                moved |= index > 0;
             }
         }
+        moved
     }
 
     /// Part of speech of an analysis

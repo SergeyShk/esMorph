@@ -29,7 +29,7 @@
 
 **esMorph** es un analizador morfológico del español: un núcleo en Rust con API para Python. Para una forma de palabra busca los análisis en un diccionario creado a partir de [Wiktionary](https://en.wiktionary.org) - el lema, la categoría gramatical y los rasgos de [Universal Dependencies](https://universaldependencies.org/) -, los ordena por probabilidad y construye las formas de la palabra: conjugación, género y número.
 
-Elige el análisis de una palabra según su oración con un pequeño modelo de contexto, casi con la misma precisión que spaCy en AnCora y con más precisión que spaCy y Stanza en PUD y COSER, y analiza 196 mil tokens por segundo en contexto y 1.8 millones sin él, 4.0 y 36 veces más rápido que spaCy; lematiza casi tan rápido como simplemma, cuyos lemas aciertan menos en los conjuntos de prueba de UD de AnCora, PUD y COSER. Las categorías, los rasgos y los lemas siguen la guía de UD y las convenciones del treebank AnCora, así que los resultados se pueden comparar con spaCy, Stanza y otras herramientas de UD.
+Elige el análisis de una palabra según su oración con un pequeño modelo de contexto, con la misma precisión que spaCy en AnCora y con más precisión que spaCy y Stanza en PUD y COSER, y analiza 189 mil tokens por segundo en contexto y 1.7 millones sin él, 3.9 y 34 veces más rápido que spaCy; lematiza un 12 % más lento que simplemma, cuyos lemas aciertan menos en los conjuntos de prueba de UD de AnCora, PUD y COSER. Las categorías, los rasgos y los lemas siguen la guía de UD y las convenciones del treebank AnCora, así que los resultados se pueden comparar con spaCy, Stanza y otras herramientas de UD.
 
 * **[Analizador](https://sergeyshk.github.io/esMorph/es/analyzer/)** - los análisis de una forma de palabra por probabilidad, los análisis de una oración en contexto, listas de palabras y lematización, documentos del segmentador [anySeg](https://sergeyshk.github.io/anySeg/), comprobación de una forma de palabra en el diccionario
 * **[Universal Dependencies](https://sergeyshk.github.io/esMorph/es/analysis/#ud)** - categorías, rasgos y lemas según la guía de UD y las convenciones de AnCora
@@ -214,13 +214,13 @@ El porcentaje de palabras cuyo primer análisis tiene el lema correcto, y la cat
 
 | Sistema | Lema, AnCora | Lema, PUD | Lema, COSER | Todo a la vez, AnCora | Todo a la vez, PUD | Todo a la vez, COSER | Tokens por segundo |
 | :------ | :----------- | :-------- | :---------- | :-------------------- | :----------------- | :------------------- | :----------------- |
-| esMorph | 97.83 | 97.69 | 94.92 | 90.32 | 87.71 | 84.72 | 1 778 677 |
-| esMorph en contexto | **99.32** | 97.71 | **96.81** | 95.82 | **88.23** | **90.28** | 196 159 |
-| simplemma | 96.96 | 96.96 | 93.50 | - | - | - | **2 693 270** |
-| spaCy es_core_news_sm | 98.61 | 96.69 | 93.39 | 95.85 | 84.22 | 85.82 | 49 381 |
-| Stanza | 99.20 | **97.80** | 94.98 | **97.51** | 86.68 | 89.19 | 3092 |
+| esMorph | 97.83 | 97.70 | 94.94 | 90.32 | 87.71 | 84.73 | 1 670 350 |
+| esMorph en contexto | **99.31** | 97.71 | **96.81** | 95.85 | **88.26** | **90.32** | 189 408 |
+| simplemma | 96.96 | 96.96 | 93.50 | - | - | - | **2 467 980** |
+| spaCy es_core_news_sm | 98.61 | 96.69 | 93.39 | 95.85 | 84.22 | 85.82 | 49 030 |
+| Stanza | 99.20 | **97.80** | 94.98 | **97.51** | 86.68 | 89.19 | 2945 |
 
-En contexto esMorph elige el análisis por la oración, como spaCy y Stanza; ellos están entrenados en AnCora y allí van por delante en los rasgos y en todo a la vez, mientras que en PUD y COSER, nuevos para todos, la categoría, los rasgos y el lema de esMorph aciertan a la vez más a menudo. Un análisis con la categoría y el lema correctos está entre los análisis de esMorph para el 97-99 % de las palabras. Da la forma de referencia del 99.66, el 93.29 y el 95.47 % de los verbos de AnCora, PUD y COSER, frente al 98.89, el 92.71 y el 93.61 % de ablaut. Un texto corto junto con la carga tarda 3.4 ms frente a 0.31-1.7 s, y cada proceso más con el mismo diccionario añade 5.8 MB de memoria. Medido en un Apple M3 Pro con Python 3.11.
+En contexto esMorph elige el análisis por la oración, como spaCy y Stanza; ellos están entrenados en AnCora y allí van por delante en los rasgos, y Stanza en todo a la vez, mientras que en PUD y COSER, nuevos para todos, la categoría, los rasgos y el lema de esMorph aciertan a la vez más a menudo. Un análisis con la categoría y el lema correctos está entre los análisis de esMorph para el 97-99 % de las palabras. Da la forma de referencia del 99.66, el 93.29 y el 95.55 % de los verbos de AnCora, PUD y COSER, frente al 98.89, el 92.71 y el 93.61 % de ablaut. Un texto corto junto con la carga tarda 3.9 ms frente a 0.33-1.7 s, y cada proceso más con el mismo diccionario añade 5.9 MB de memoria. Medido en un Apple M3 Pro con Python 3.11.
 
 Más detalles en la [documentación](https://sergeyshk.github.io/esMorph/es/comparison/): todas las métricas, la flexión de los verbos, la gráfica de la velocidad según el tamaño del texto, la memoria y cómo se midió.
 
