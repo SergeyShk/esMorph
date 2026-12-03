@@ -969,7 +969,7 @@ impl Writer<'_> {
                 self.ready = 0;
                 let document = self.segmenter.segment_string(ready);
                 let count = document.sentence_count();
-                self.write_sentences(document, count)?;
+                self.write_sentences(document, count, None)?;
                 self.continued = false;
             }
             Input::Tokens => {
@@ -978,7 +978,7 @@ impl Writer<'_> {
                 }
                 let document = self.tokens_document()?;
                 let count = document.sentence_count();
-                self.write_sentences(document, count)?;
+                self.write_sentences(document, count, None)?;
                 // The next tokens of the file go on with its paragraph
                 self.continued = true;
             }
@@ -1004,8 +1004,8 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Complete sentences of CoNLL-U from the line `first` of the file: a wrong sentence is written
-    /// as it is, and the next ones go on
+    /// Complete sentences of CoNLL-U from the line `first` of the file: a wrong sentence is reported
+    /// and written by `write_unread`, and the next ones go on
     fn write_conllu(&mut self, mut lines: &str, mut first: usize) -> Result<(), Failure> {
         while !lines.is_empty() {
             let err = match read_conllu(lines) {
@@ -1029,29 +1029,56 @@ impl Writer<'_> {
             // A sentence before it may be wrong too: a text that does not match the words shows
             // only after all the lines are read
             self.write_conllu(&lines[..start], first)?;
-            if self.format == Format::Conllu {
-                self.output.write_all(&lines.as_bytes()[start..end])?;
-                self.end_piece()?;
-            }
             self.report_wrong(first + line - 1, &err.message);
+            self.write_unread(&lines[start..end])?;
             first += lines[..end].matches('\n').count();
             lines = &lines[end..];
         }
         Ok(())
     }
 
-    /// A wrong sentence of CoNLL-U, reported at once: the command may be kept open. It goes out as
-    /// it is, as it cannot be analyzed
+    /// A wrong sentence of CoNLL-U, reported at once: the command may be kept open
     fn report_wrong(&mut self, line: usize, message: &str) {
-        let kept = match self.format {
-            Format::Conllu => "written as it is",
-            _ => "skipped",
-        };
-        (self.report)(format!(
-            "{}: line {line}: {message}; the sentence is {kept}",
-            self.name
-        ));
+        (self.report)(format!("{}: line {line}: {message}", self.name));
         self.wrong = true;
+    }
+
+    /// A sentence of CoNLL-U that anySeg does not read: as it is in CoNLL-U, else the analysis of
+    /// the forms of its word lines as tokens; without them an empty sentence, so that the
+    /// sentences of the output follow those of the input
+    fn write_unread(&mut self, lines: &str) -> Result<(), Failure> {
+        if self.format == Format::Conllu {
+            self.output.write_all(lines.as_bytes())?;
+            return Ok(self.end_piece()?);
+        }
+        let forms: Vec<&str> = (lines.lines())
+            .filter_map(|line| {
+                let mut fields = line.split('\t');
+                let (id, form) = (fields.next()?, fields.next()?);
+                (fields.count() == 8 && id.parse::<usize>().is_ok())
+                    .then(|| form.trim_matches(is_separator))
+            })
+            .filter(|form| !form.is_empty())
+            .collect();
+        // The text of JSON Lines is the comment `text`, as of a sentence anySeg reads
+        let text = lines.lines().find_map(|line| {
+            let rest = line.strip_prefix('#')?.trim_start().strip_prefix("text")?;
+            let value = rest.trim_start().strip_prefix('=')?;
+            Some(value.strip_prefix(' ').unwrap_or(value))
+        });
+        if forms.is_empty() {
+            if self.format == Format::Jsonl {
+                self.out.push_str("{\"text\": ");
+                json_string(&mut self.out, text.unwrap_or_default());
+                self.out.push_str(", \"tokens\": []}");
+            }
+            self.out.push('\n');
+            self.output.write_all(self.out.as_bytes())?;
+            self.out.clear();
+            return Ok(self.end_piece()?);
+        }
+        let document = document_of_tokens(&forms, &[0])?;
+        self.write_sentences(document, 1, text)
     }
 
     /// The document of the tokens of the complete sentences, taken from the writer: one paragraph,
@@ -1065,23 +1092,7 @@ impl Writer<'_> {
             .collect();
         let starts = std::mem::replace(&mut self.sentence_starts, rest);
         self.ready = 0;
-        let mut text = String::new();
-        let mut spans = Vec::with_capacity(tokens.len());
-        for token in &tokens {
-            if !text.is_empty() {
-                text.push(' ');
-            }
-            // A line break inside a token would end a paragraph
-            let token = one_line(token);
-            spans.push(Span {
-                start: text.len(),
-                end: text.len() + token.len(),
-            });
-            text.push_str(&token);
-        }
-        // The tokens are not empty and have neither separators at their ends nor line breaks
-        Document::from_tokens(text, spans, Some(&starts))
-            .map_err(|err| Failure::Write(io::Error::other(err)))
+        document_of_tokens(&tokens, &starts)
     }
 
     /// A text without a blank line that reached PARAGRAPH, without its last two sentences, which
@@ -1115,7 +1126,7 @@ impl Writer<'_> {
                 .find(|sentences| sentences.contains(&written))
                 .is_some_and(|sentences| sentences.start < written),
         };
-        self.write_sentences(document, written)?;
+        self.write_sentences(document, written, None)?;
         self.continued = continued;
         self.text = rest;
         self.ready = 0;
@@ -1123,8 +1134,14 @@ impl Writer<'_> {
     }
 
     /// The first `count` sentences of a document in the format of the output, written sentence by
-    /// sentence: in the format `lemmas` a blank line goes between the paragraphs of a text
-    fn write_sentences(&mut self, mut document: Document, count: usize) -> Result<(), Failure> {
+    /// sentence: in the format `lemmas` a blank line goes between the paragraphs of a text. `text`
+    /// is the text of a sentence in JSON Lines in place of that of the document
+    fn write_sentences(
+        &mut self,
+        mut document: Document,
+        count: usize,
+        text: Option<&str>,
+    ) -> Result<(), Failure> {
         if count == 0 {
             return Ok(());
         }
@@ -1205,7 +1222,7 @@ impl Writer<'_> {
                         let analyses = (analyzed.analyses)
                             .get(sentence.wrapping_sub(analyzed.start))
                             .map_or(&[][..], Vec::as_slice);
-                        self.json_sentence(&document, sentence, analyses);
+                        self.json_sentence(&document, sentence, analyses, text);
                     }
                     Format::Conllu => {
                         (self.conllu).write(&document, sentence..sentence + 1, &mut self.out);
@@ -1222,7 +1239,7 @@ impl Writer<'_> {
     fn write_documents(&mut self, documents: Vec<Document>) -> Result<(), Failure> {
         for document in documents {
             let count = document.sentence_count();
-            self.write_sentences(document, count)?;
+            self.write_sentences(document, count, None)?;
         }
         Ok(())
     }
@@ -1259,14 +1276,22 @@ impl Writer<'_> {
         }
     }
 
-    /// A sentence in JSON Lines: its text (not for tokens, which have none) and every token with
-    /// all its analyses, in context `analyses`; without them a token gets those of `analyze`
-    fn json_sentence(&mut self, document: &Document, sentence: usize, analyses: &[Vec<Analysis>]) {
+    /// A sentence in JSON Lines: its text (not for tokens, which have none) or `text`, and every
+    /// token with all its analyses, in context `analyses`; without them a token gets those of
+    /// `analyze`
+    fn json_sentence(
+        &mut self,
+        document: &Document,
+        sentence: usize,
+        analyses: &[Vec<Analysis>],
+        text: Option<&str>,
+    ) {
         let sentence = document.sentence(sentence);
         self.out.push('{');
         if self.input != Input::Tokens {
             self.out.push_str("\"text\": ");
-            json_string(&mut self.out, sentence.span.slice(document.text()));
+            let text = text.unwrap_or_else(|| sentence.span.slice(document.text()));
+            json_string(&mut self.out, text);
             self.out.push_str(", ");
         }
         self.out.push_str("\"tokens\": [");
@@ -1348,6 +1373,27 @@ fn json_analysis(out: &mut String, dictionary: &Dictionary, analysis: &Analysis)
         json_string(out, word);
     }
     let _ = write!(out, "], \"source\": \"{}\"}}", analysis.source.as_str());
+}
+
+/// A document of tokens in one paragraph, joined by spaces, with sentences from the tokens `starts`
+fn document_of_tokens(tokens: &[impl AsRef<str>], starts: &[usize]) -> Result<Document, Failure> {
+    let mut text = String::new();
+    let mut spans = Vec::with_capacity(tokens.len());
+    for token in tokens {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        // A line break inside a token would end a paragraph
+        let token = one_line(token.as_ref());
+        spans.push(Span {
+            start: text.len(),
+            end: text.len() + token.len(),
+        });
+        text.push_str(&token);
+    }
+    // The tokens are not empty and have neither separators at their ends nor line breaks
+    Document::from_tokens(text, spans, Some(starts))
+        .map_err(|err| Failure::Write(io::Error::other(err)))
 }
 
 /// A text of nothing but separators
@@ -1745,32 +1791,31 @@ mod tests {
         many.push_str("1\tmar\n");
         let (code, out, err) = command(&["-i", "conllu"], many.as_bytes());
         assert_eq!(code, 1);
-        assert_eq!(out, "mar\n".repeat(INPUT_BUFFER));
+        assert_eq!(out, "mar\n".repeat(INPUT_BUFFER) + "\n");
         let line = 2 * INPUT_BUFFER + 1;
         assert!(err.contains(&format!("-: line {line}: ")), "{err}");
         // The sentences of the piece before the wrong one are written
         let few = sentence.repeat(2) + "1\tmar\n" + sentence;
         let (code, out, err) = command(&["-i", "conllu"], few.as_bytes());
-        assert_eq!((code, out.as_str()), (1, "mar\nmar\n"));
+        assert_eq!((code, out.as_str()), (1, "mar\nmar\nmar\n"));
         assert!(err.contains("-: line 5: "), "{err}");
         let wrong_text = format!("{sentence}# text = mares\n{sentence}");
         let (code, out, err) = command(&["-i", "conllu"], wrong_text.as_bytes());
-        assert_eq!((code, out.as_str()), (1, "mar\n"));
+        assert_eq!((code, out.as_str()), (1, "mar\nmar\n"));
         assert!(err.contains("-: line 3: "), "{err}");
-        // A wrong sentence is skipped, or written as it is in CoNLL-U, and the file goes on
+        // A wrong sentence is written as it is in CoNLL-U and empty without word lines in the
+        // other formats, and the file goes on
         let wrong = "# sent_id = 2\n1\tmar\n\n";
         let input = format!("{sentence}{wrong}{sentence}{wrong}{sentence}");
         let (code, out, err) = command(&["-i", "conllu"], input.as_bytes());
-        assert_eq!((code, out.as_str()), (1, "mar\nmar\nmar\n"));
-        assert_eq!(
-            err,
-            "esmorph: -: line 4: expected 10 tab-separated columns, got 2; the sentence is skipped\n\
-             esmorph: -: line 9: expected 10 tab-separated columns, got 2; the sentence is skipped\n"
-        );
+        assert_eq!((code, out.as_str()), (1, "mar\n\nmar\n\nmar\n"));
+        let messages = "esmorph: -: line 4: expected 10 tab-separated columns, got 2\n\
+                        esmorph: -: line 9: expected 10 tab-separated columns, got 2\n";
+        assert_eq!(err, messages);
         // A sentence whose text does not match its words, before a wrong line: both are found
         let mismatch = format!("{sentence}# text = mares\n{sentence}{wrong}{sentence}");
         let (code, out, err) = command(&["-i", "conllu"], mismatch.as_bytes());
-        assert_eq!((code, out.as_str()), (1, "mar\nmar\n"));
+        assert_eq!((code, out.as_str()), (1, "mar\nmar\n\nmar\n"));
         let places: Vec<String> = (err.lines())
             .map(|line| line.splitn(4, ": ").take(3).collect::<Vec<_>>().join(": "))
             .collect();
@@ -1779,9 +1824,60 @@ mod tests {
         let (code, out, err) = command(&["-i", "conllu", "-f", "conllu"], input.as_bytes());
         assert_eq!(code, 1);
         assert_eq!(out, format!("{analyzed}{wrong}{analyzed}{wrong}{analyzed}"));
-        assert!(
-            err.contains("; the sentence is written as it is\n"),
-            "{err}"
+        assert_eq!(err, messages);
+    }
+
+    #[test]
+    fn wrong_conllu_sentence_forms() {
+        // In the formats other than CoNLL-U a sentence anySeg does not read gives the analysis of
+        // the forms of its word lines as tokens, without empty nodes and multiword tokens
+        let word = |id: &str, form: &str| format!("{id}\t{form}\t_\t_\t_\t_\t_\t_\t_\t_\n");
+        let good = format!("# text = gato\n{}\n", word("1", "gato"));
+        let bad = format!(
+            "# text = Voy al mar\n{}{}{}{}{}{}\n",
+            word("1", "Voy"),
+            word("1.1", "agua"),
+            word("2-3", "all"),
+            word("2", "a"),
+            word("3", "el"),
+            word("4", "mar")
+        );
+        let input = format!("{good}{bad}{good}");
+        let parsed = output(&["-i", "conllu", "-f", "conllu"], &good);
+        let (code, out, err) = command(&["-i", "conllu", "-f", "conllu"], input.as_bytes());
+        assert_eq!((code, out), (1, format!("{parsed}{bad}{parsed}")));
+        assert_eq!(
+            err,
+            "esmorph: -: line 7: the form \"all\" does not match the text of the sentence\n"
+        );
+        let (code, lemmas, _) = command(&["-i", "conllu"], input.as_bytes());
+        assert_eq!((code, lemmas.as_str()), (1, "gato\nir a el mar\ngato\n"));
+        let tokens = output(&["-i", "tokens", "-f", "tsv"], "Voy\na\nel\nmar\n");
+        let (_, tsv, _) = command(&["-i", "conllu", "-f", "tsv"], input.as_bytes());
+        let good_tsv = output(&["-i", "conllu", "-f", "tsv"], &good);
+        assert_eq!(tsv, format!("{good_tsv}{tokens}{good_tsv}"));
+        // The text in JSON Lines is the comment text, as of a sentence anySeg reads
+        let (_, jsonl, _) = command(&["-i", "conllu", "-f", "jsonl"], input.as_bytes());
+        let tokens = output(&["-i", "tokens", "-f", "jsonl"], "Voy\na\nel\nmar\n");
+        let text = tokens.replacen('{', "{\"text\": \"Voy al mar\", ", 1);
+        assert_eq!(jsonl.lines().nth(1), text.lines().next());
+        // A sentence without word lines is empty: the sentences of the output follow the input
+        let columns = format!("{good}{}{good}", bad.replace("_\n", "_\t\n"));
+        let (code, lemmas, _) = command(&["-i", "conllu"], columns.as_bytes());
+        assert_eq!((code, lemmas.as_str()), (1, "gato\n\ngato\n"));
+        let (_, tsv, _) = command(&["-i", "conllu", "-f", "tsv"], columns.as_bytes());
+        assert_eq!(tsv, format!("{good_tsv}\n{good_tsv}"));
+        let (_, jsonl, _) = command(&["-i", "conllu", "-f", "jsonl"], columns.as_bytes());
+        assert_eq!(
+            jsonl.lines().nth(1),
+            Some("{\"text\": \"Voy al mar\", \"tokens\": []}")
+        );
+        let (code, out, _) = command(&["-i", "conllu", "-f", "conllu"], b"# newdoc\n\n");
+        assert_eq!((code, out.as_str()), (1, "# newdoc\n\n"));
+        let (code, out, _) = command(&["-i", "conllu", "-f", "jsonl"], b"# newdoc\n\n");
+        assert_eq!(
+            (code, out.as_str()),
+            (1, "{\"text\": \"\", \"tokens\": []}\n")
         );
     }
 
