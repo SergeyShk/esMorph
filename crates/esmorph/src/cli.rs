@@ -1030,8 +1030,7 @@ impl Writer<'_> {
             // only after all the lines are read
             self.write_conllu(&lines[..start], first)?;
             // An error of the whole sentence is on the blank line after it: name its first line
-            let blank = (lines.split_inclusive('\n').nth(line - 1))
-                .is_none_or(|text| text.trim().is_empty());
+            let blank = (lines.split_inclusive('\n').nth(line - 1)).is_none_or(|text| text == "\n");
             let line = if blank {
                 lines[..start].matches('\n').count() + 1
             } else {
@@ -1895,6 +1894,13 @@ mod tests {
         let (code, out, err) = command(&["-i", "conllu", "-f", "conllu"], b"# newdoc\n\n");
         assert_eq!((code, out.as_str()), (1, "# newdoc\n\n"));
         assert_eq!(err, "esmorph: -: line 1: a sentence without words\n");
+        // A line of spaces is no blank line to anySeg but a line of a token: the error is on it
+        let spaced = good.replace("_\n\n", "_\n  \n");
+        let (_, _, err) = command(&["-i", "conllu"], spaced.as_bytes());
+        assert_eq!(
+            err,
+            "esmorph: -: line 3: expected 10 tab-separated columns, got 1\n"
+        );
         let (code, out, _) = command(&["-i", "conllu", "-f", "jsonl"], b"# newdoc\n\n");
         assert_eq!(
             (code, out.as_str()),
