@@ -1029,6 +1029,14 @@ impl Writer<'_> {
             // A sentence before it may be wrong too: a text that does not match the words shows
             // only after all the lines are read
             self.write_conllu(&lines[..start], first)?;
+            // An error of the whole sentence is on the blank line after it: name its first line
+            let blank = (lines.split_inclusive('\n').nth(line - 1))
+                .is_none_or(|text| text.trim().is_empty());
+            let line = if blank {
+                lines[..start].matches('\n').count() + 1
+            } else {
+                line
+            };
             self.report_wrong(first + line - 1, &err.message);
             self.write_unread(&lines[start..end])?;
             first += lines[..end].matches('\n').count();
@@ -1401,14 +1409,25 @@ fn blank(text: &str) -> bool {
     text.chars().all(is_separator)
 }
 
-/// A separator between tokens, as anySeg has it: whitespace, control characters and the invisible
-/// separators
+/// A separator between tokens, as anySeg has it: whitespace, control characters, the invisible
+/// separators and the format marks
 fn is_separator(c: char) -> bool {
     c.is_whitespace()
         || c.is_control()
         || matches!(
             c,
-            '\u{200b}' | '\u{2060}' | '\u{feff}' | '\u{ad}' | '\u{200c}' | '\u{200d}'
+            '\u{200b}'
+                | '\u{feff}'
+                | '\u{ad}'
+                | '\u{200c}'
+                | '\u{200d}'
+                | '\u{2060}'
+                | '\u{200e}'
+                | '\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{61c}'
+                | '\u{180e}'
         )
 }
 
@@ -1722,7 +1741,7 @@ mod tests {
     fn tokens() {
         // A token per line up to a tab, separators at its ends dropped; blank lines between
         // sentences. A token gets the words of its analysis
-        let input = "dime\nla\nverdad\n \n\n\u{200b}del\u{200b}\tADP\n\tX\ncaso";
+        let input = "dime\nla\nverdad\n \n\n\u{200b}del\u{200e}\tADP\n\tX\ncaso";
         assert_eq!(
             output(&["-i", "tokens"], input),
             "decir yo el verdad\nde el caso\n"
@@ -1834,13 +1853,14 @@ mod tests {
         let word = |id: &str, form: &str| format!("{id}\t{form}\t_\t_\t_\t_\t_\t_\t_\t_\n");
         let good = format!("# text = gato\n{}\n", word("1", "gato"));
         let bad = format!(
-            "# text = Voy al mar\n{}{}{}{}{}{}\n",
+            "# text = Voy al mar\n{}{}{}{}{}{}{}\n",
             word("1", "Voy"),
             word("1.1", "agua"),
             word("2-3", "all"),
             word("2", "a"),
             word("3", "el"),
-            word("4", "mar")
+            word("4", "mar\u{200e}"),
+            word("5", "")
         );
         let input = format!("{good}{bad}{good}");
         let parsed = output(&["-i", "conllu", "-f", "conllu"], &good);
@@ -1872,8 +1892,9 @@ mod tests {
             jsonl.lines().nth(1),
             Some("{\"text\": \"Voy al mar\", \"tokens\": []}")
         );
-        let (code, out, _) = command(&["-i", "conllu", "-f", "conllu"], b"# newdoc\n\n");
+        let (code, out, err) = command(&["-i", "conllu", "-f", "conllu"], b"# newdoc\n\n");
         assert_eq!((code, out.as_str()), (1, "# newdoc\n\n"));
+        assert_eq!(err, "esmorph: -: line 1: a sentence without words\n");
         let (code, out, _) = command(&["-i", "conllu", "-f", "jsonl"], b"# newdoc\n\n");
         assert_eq!(
             (code, out.as_str()),
