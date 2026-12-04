@@ -1005,6 +1005,8 @@ def test_analyze_sentence(morph):
         ("A pesar de todo , vino .", 1, ("pesar", "VERB")),
         ("Lo hizo á pesar del frío .", 3, ("pesar", "VERB")),
         ("Con gran pesar lo digo .", 2, ("pesar", "NOUN")),
+        # ... and so is `decir` of "es decir"
+        ("Es decir , no lo sé .", 1, ("decir", "VERB")),
         # A form of ser and ir is ir after a reflexive clitic or with it, before the goal of a and
         # before a gerund, and ser before a predicate, a prepositional phrase or an hour
         ("Los pájaros se fueron .", 3, ("ir", "VERB")),
@@ -1147,6 +1149,32 @@ def test_analyze_sentence(morph):
         ("Marcha con tan sólo cinco países , que formarían una unión .", 7, ("que", "PRON")),
         ("¡ Basta !", 1, ("bastar", "VERB")),
         ("¡ Basta ya !", 1, ("bastar", "VERB")),
+        # A word the counts read as a finite verb is the verb out of a noun phrase, and so is the
+        # verb `qué` asks the object of
+        ("Pero escucha lo que te digo .", 1, ("escuchar", "VERB")),
+        ("Cierro los ojos .", 0, ("cerrar", "VERB")),
+        ("La cosa anda mal .", 2, ("andar", "VERB")),
+        ("Lo peor de todo era que nadie sabía .", 4, ("ser", "AUX")),
+        ("¿ Qué buscas aquí ?", 1, ("qué", "PRON")),
+        ("¿ Qué buscas aquí ?", 2, ("buscar", "VERB")),
+        ("La escucha duró horas .", 1, ("escucha", "NOUN")),
+        ("Tenían más gana de pacer .", 2, ("gana", "NOUN")),
+        ("Como muestra de buena voluntad , firmó .", 1, ("muestra", "NOUN")),
+        ("¡ Ay , qué apunte eres !", 4, ("apunte", "NOUN")),
+        ("Vinos , pasas , caldos y frutos .", 2, ("pasa", "NOUN")),
+        # A noun after a noun of the other gender is the verb of that subject
+        ("Mi vecino ladra .", 1, ("vecino", "NOUN")),
+        ("Mi vecino ladra .", 2, ("ladrar", "VERB")),
+        ("El perro de mi vecino ladra toda la noche .", 5, ("ladrar", "VERB")),
+        ("Corre en la categoría reina de los 500cc .", 4, ("reina", "NOUN")),
+        # A verb after a verb and `y`, after `mientras` and `quien`, after two clitics and after an
+        # article it cannot follow
+        ("El fantasma atormenta y angustia .", 4, ("angustiar", "VERB")),
+        ("Mientras paseo al perro , pienso .", 1, ("pasear", "VERB")),
+        ("Según se la mira , es bonita .", 2, ("él", "PRON")),
+        ("Según se la mira , es bonita .", 3, ("mirar", "VERB")),
+        ("Yo las pienso .", 2, ("pensar", "VERB")),
+        ("Personalmente recomiendo los reservas de 2002 .", 3, ("reserva", "NOUN")),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):
