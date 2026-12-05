@@ -1035,8 +1035,8 @@ impl Dictionary {
             .collect();
         // ... and an older or colloquial spelling as the word it stands for: `fué` as `fue`
         let mut seen: Vec<Vec<Cow<str>>> = Vec::with_capacity(parts.len());
-        // The shares of the verbs of every word in the counts, before the model scores
-        let mut shares = Vec::with_capacity(parts.len());
+        // What the counts say of every word, before the model scores
+        let mut counts = Vec::with_capacity(parts.len());
         // The analyses of the pieces of the parts by `sentence_parts`: the number of the part,
         // the tokens and whether the piece starts the sentence
         let mut pieces = Vec::new();
@@ -1047,13 +1047,13 @@ impl Dictionary {
                 .position(|word| word.chars().any(char::is_alphanumeric))
                 .filter(|_| *start);
             let mut part_seen = Vec::with_capacity(words.len());
-            let mut part_shares = Vec::with_capacity(words.len());
+            let mut part_counts = Vec::with_capacity(words.len());
             for (piece, range) in sentence_parts(words.len(), SENTENCE_CHUNK).enumerate() {
                 let analyses: Vec<Vec<Analysis>> = words[range.clone()]
                     .iter()
                     .map(|word| self.analyze(word.as_ref()))
                     .collect();
-                part_shares.extend(analyses.iter().map(|list| self.verb_shares(list)));
+                part_counts.extend(analyses.iter().map(|list| self.counts(list)));
                 for (at, list) in range.clone().zip(&analyses) {
                     let word = normal[at].as_ref();
                     let standard = match caps[number] {
@@ -1070,7 +1070,7 @@ impl Dictionary {
                 pieces.push((number, range, analyses, *start && piece == 0));
             }
             seen.push(part_seen);
-            shares.push(part_shares);
+            counts.push(part_counts);
         }
         // Without neighbors the model chooses worse than the counts of the dictionary
         let ranked = |range: &Range<usize>| range.len() >= 2;
@@ -1096,10 +1096,10 @@ impl Dictionary {
             };
             result[number].extend(analyses);
         }
-        for ((((sentence, seen), shares), (words, start)), &caps) in result
+        for ((((sentence, seen), counts), (words, start)), &caps) in result
             .iter_mut()
             .zip(&seen)
-            .zip(&shares)
+            .zip(&counts)
             .zip(parts)
             .zip(&caps)
         {
@@ -1118,7 +1118,7 @@ impl Dictionary {
             }
             if words.len() > 1 {
                 let seen: Vec<&str> = seen.iter().map(AsRef::as_ref).collect();
-                self.constrain(&seen, sentence, shares, *start, caps);
+                self.constrain(&seen, sentence, counts, *start, caps);
             }
         }
         Ok(result)
