@@ -1211,6 +1211,7 @@ def test_analyze_sentence(morph):
         ("Los miro como un medio de insinuación .", 1, ("mirar", "VERB")),
         ("Y así las uso contigo .", 3, ("usar", "VERB")),
         ("Vas á perder las colores .", 4, ("color", "NOUN")),
+        ("Crecía el estrépito , engrosaban las haces .", 6, ("haz", "NOUN")),
         (
             "Anoche compartía yo su pena , mientras papá , que en las situaciones más graves , callaba .",
             7,
