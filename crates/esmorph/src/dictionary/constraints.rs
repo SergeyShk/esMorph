@@ -264,7 +264,7 @@ impl Dictionary {
                 .or_else(|| self.subject_head(lower, sentence, at))
                 .or_else(|| self.subject_verb(lower, sentence, at))
                 .or_else(|| self.verbal_noun(lower, sentence, counts, at))
-                .or_else(|| self.interrogative_pronoun(lower, sentence, at))
+                .or_else(|| self.interrogative_pronoun(lower, sentence, counts, at))
                 .or_else(|| self.opening_word(words, sentence, at, start))
                 .or_else(|| self.question_verb(words, sentence, at))
                 .or_else(|| self.imperative_of_usted(lower, sentence, at))
@@ -873,8 +873,9 @@ impl Dictionary {
     /// Whether the model reads a word after an article as a noun that the article cannot take and
     /// that may be a finite verb: no noun follows `lo` (`lo mato`), which goes before an adjective
     /// (`lo presente`), `la` takes no masculine noun (`yo la amo`), and `las` and `los` no noun
-    /// of the other gender or in the singular when the counts read the word as a verb (`las
-    /// pienso`, not `los reservas`)
+    /// of the other gender or in the singular when the counts read the word as a verb or it is a
+    /// noun of the other gender and in the singular (`las pienso`, `así las uso`, not `los
+    /// reservas`)
     fn no_article_noun(
         &self,
         article: &str,
@@ -899,8 +900,17 @@ impl Dictionary {
             "lo" => !list.iter().any(|analysis| self.pos(analysis) == "ADJ"),
             "la" => !(list.iter())
                 .any(|analysis| noun(analysis) && !self.has(analysis, "Gender", "Masc")),
-            "las" => counts[at].verbal && !list.iter().any(|analysis| takes(analysis, "Fem")),
-            "los" => counts[at].verbal && !list.iter().any(|analysis| takes(analysis, "Masc")),
+            "las" | "los" => {
+                let gender = if article == "las" { "Fem" } else { "Masc" };
+                let neither = (list.iter().filter(|analysis| noun(analysis))).all(|analysis| {
+                    self.has(analysis, "Number", "Sing")
+                        && self
+                            .feat(analysis, "Gender")
+                            .is_some_and(|value| value != gender)
+                });
+                (counts[at].verbal || neither)
+                    && !list.iter().any(|analysis| takes(analysis, gender))
+            }
             _ => false,
         };
         (list.first()).is_some_and(noun)
@@ -932,7 +942,8 @@ impl Dictionary {
     /// one it reads as an adverb, an adjective or a participle after such a clitic or two clitics,
     /// which no participle follows: `se acerca`, `te quedas`, `me visto`, `se la mira`, and a
     /// plural noun or one an article cannot take after another clitic: `le faltas`, `lo
-    /// preguntas`, `las pienso`
+    /// preguntas`, `las pienso`; no imperative follows a clitic or a word of BEFORE_FINITE (`se la
+    /// mira`, `mientras papá`)
     fn verb_after(
         &self,
         words: &[&str],
@@ -961,8 +972,7 @@ impl Dictionary {
             "la" | "las" | "lo" | "los" | "le" | "les"
         ) && self.top_pos(sentence, before) == "PRON"
             && !(before > 0 && self.top_pos(sentence, before - 1) == "ADP")
-            && ((!matches!(lower[before].as_str(), "las" | "los")
-                && self.plural_verb(sentence, at))
+            && (self.plural_verb(sentence, at)
                 || self.no_article_noun(&lower[before], sentence, counts, at));
         let top = list.first()?;
         let read = self.pos(top);
@@ -976,14 +986,13 @@ impl Dictionary {
         {
             return None;
         }
-        // After `yo` the verb agrees with it: `porque yo calle`, while `yo casa` stays a noun; no
-        // clitic goes before an imperative: `se la mira`
+        // After `yo` the verb agrees with it: `porque yo calle`, while `yo casa` stays a noun
         let person = (negation && lower[before] == "yo").then_some("1");
         list.iter().position(|analysis| {
             matches!(self.pos(analysis), "VERB" | "AUX")
                 && self.has(analysis, "VerbForm", "Fin")
                 && person.is_none_or(|person| self.has(analysis, "Person", person))
-                && !((clitic || object) && self.has(analysis, "Mood", "Imp"))
+                && !((clitic || object || opener) && self.has(analysis, "Mood", "Imp"))
         })
     }
 
@@ -1034,7 +1043,8 @@ impl Dictionary {
     /// in a noun phrase, is the verb of that subject in the third person when it agrees with it,
     /// no other finite verb is in its clause and no adjective, noun or complement with `de`
     /// follows: `Mi vecino ladra`, `El perro de mi vecino ladra toda la noche`, `Su pensamiento
-    /// flota`, not `la categoría reina de los 500cc`
+    /// flota`, not `la categoría reina de los 500cc`; an adjective of the model heads the subject
+    /// only after a determiner: `mi vecino ladra`, not `llamado rastra`
     fn subject_verb(
         &self,
         lower: &[String],
@@ -1046,6 +1056,8 @@ impl Dictionary {
         let noun = |analysis: &&Analysis| self.pos(analysis) == "NOUN";
         if self.pos(list.first()?) != "NOUN"
             || !matches!(self.top_pos(sentence, before), "NOUN" | "ADJ")
+            || (self.top_pos(sentence, before) == "ADJ"
+                && (before.checked_sub(1)).is_none_or(|at| self.top_pos(sentence, at) != "DET"))
             || matches!(lower.get(at + 1).map(String::as_str), Some("de" | "del"))
             || matches!(self.top_pos(sentence, at + 1), "ADJ" | "NOUN")
         {
@@ -1106,7 +1118,7 @@ impl Dictionary {
         let list = &sentence[at];
         if !counts[at].verbal
             || self.pos(list.first()?) != "NOUN"
-            || self.in_noun_phrase(lower, sentence, at)
+            || self.in_noun_phrase(lower, sentence, counts, at)
         {
             return None;
         }
@@ -1115,18 +1127,23 @@ impl Dictionary {
         })
     }
 
-    /// `qué` that the model reads as a determiner before a finite verb is its pronoun: `¿qué
-    /// buscas?`
+    /// `qué` that the model reads as a determiner before a finite verb is its pronoun when the
+    /// counts read the word as a verb or it is no noun: `¿qué buscas?`, but `¡qué pregunta!`
     fn interrogative_pronoun(
         &self,
         lower: &[String],
         sentence: &[Vec<Analysis>],
+        counts: &[Counts],
         at: usize,
     ) -> Option<usize> {
         let list = &sentence[at];
         if lower[at] != "qué"
             || self.pos(list.first()?) != "DET"
             || !self.top_verb_form(sentence, at + 1, "Fin")
+            || !(counts[at + 1].verbal
+                || !sentence[at + 1]
+                    .iter()
+                    .any(|analysis| self.pos(analysis) == "NOUN"))
         {
             return None;
         }
@@ -1136,10 +1153,17 @@ impl Dictionary {
 
     /// Whether a word goes in a noun phrase by its neighbors: after a determiner, a numeral, a
     /// preposition, a verb it is the object of, an adverb of QUANTITY or an adjective it agrees
-    /// with; joined to a noun (`sopeteo y chorreo`, `amo y mozo`, `vinos, pasas, caldos`); before a
+    /// with; joined to a noun that the counts do not read as a verb (`sopeteo y chorreo`, `amo y
+    /// mozo`, `vinos, pasas, caldos`, but `basta y sobra`, `anda, anda`); before a
     /// complement with `de` but an infinitive (`muestra de dolor`, not `dejo de creer`); after
     /// `qué` with a finite verb after it (`¡qué apunte eres!`)
-    fn in_noun_phrase(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> bool {
+    fn in_noun_phrase(
+        &self,
+        lower: &[String],
+        sentence: &[Vec<Analysis>],
+        counts: &[Counts],
+        at: usize,
+    ) -> bool {
         let word = |at: usize| lower.get(at).map_or("", String::as_str);
         let before = (0..at)
             .rev()
@@ -1150,10 +1174,10 @@ impl Dictionary {
         let joined = COORDINATING.contains(&previous)
             || previous == "ni"
             || (previous == "," && (next == "," || COORDINATING.contains(&next)));
-        let after_noun = (before.and_then(|before| before.checked_sub(1)))
-            .is_some_and(|at| matches!(self.top_pos(sentence, at), "NOUN" | "PROPN" | "ADJ"));
-        // An adjective before a word it agrees with, but not one after a noun: `negra toca`, not
-        // `la influencia barbacanesca anda` or `Facundo manda`
+        let after_noun = (before.and_then(|before| before.checked_sub(1))).is_some_and(|at| {
+            matches!(self.top_pos(sentence, at), "NOUN" | "PROPN" | "ADJ") && !counts[at].verbal
+        });
+        // An adjective it agrees with and that follows no noun: `negra toca`, not `Facundo manda`
         let modifier = before.is_some_and(|before| {
             matches!(read, "ADJ" | "NOUN")
                 && !(before.checked_sub(1))

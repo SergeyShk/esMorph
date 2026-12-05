@@ -1175,11 +1175,96 @@ def test_analyze_sentence(morph):
         ("Según se la mira , es bonita .", 3, ("mirar", "VERB")),
         ("Yo las pienso .", 2, ("pensar", "VERB")),
         ("Personalmente recomiendo los reservas de 2002 .", 3, ("reserva", "NOUN")),
+        # The guards of these rules on sentences of prose that each of them alone holds
+        ("La mayor parte .", 2, ("parte", "NOUN")),
+        ("De buena gana lo habría declinado .", 2, ("gana", "NOUN")),
+        ("Antes de salir le dió pienso .", 5, ("pienso", "NOUN")),
+        ("¿ Tienes tú dinamita ?", 3, ("dinamita", "NOUN")),
+        ("El alcalde , al oir la palabra regalo , abrió unos ojos .", 7, ("regalo", "NOUN")),
+        ("Ahora echo de ver que cada dia se ven en el mundo cosas nuevas .", 1, ("echar", "VERB")),
+        (
+            "Que sombra y duelo encuentres bajo la viña en donde nace el vino del Diablo .",
+            3,
+            ("duelo", "NOUN"),
+        ),
+        (
+            "Con cinco valientes pongo fuego a todos los abarrotes de gachupines .",
+            3,
+            ("poner", "VERB"),
+        ),
+        (
+            "Sea como quiera , el caso es que la influencia barbacanesca anda maltrecha y mermada .",
+            11,
+            ("andar", "VERB"),
+        ),
+        (
+            "No habiendo usted de reunir , pues , honra y provecho , querrá uno u otro .",
+            8,
+            ("honra", "NOUN"),
+        ),
+        ("Y basta y sobra .", 3, ("sobrar", "VERB")),
+        ("Quita , quita , tú no sabes .", 2, ("quitar", "VERB")),
+        ("¡ Qué pregunta !", 1, ("qué", "DET")),
+        ("Pues no me la quito .", 3, ("él", "PRON")),
+        ("Pues no me la quito .", 4, ("quitar", "VERB")),
+        ("Te los entrego a ti .", 2, ("entregar", "VERB")),
+        ("Los miro como un medio de insinuación .", 1, ("mirar", "VERB")),
+        ("Y así las uso contigo .", 3, ("usar", "VERB")),
+        ("Vas á perder las colores .", 4, ("color", "NOUN")),
+        (
+            "Anoche compartía yo su pena , mientras papá , que en las situaciones más graves , callaba .",
+            7,
+            ("papá", "NOUN"),
+        ),
+        ("Su broche , llamado rastra , estaba formado por un disco .", 4, ("rastra", "NOUN")),
+        ("« Esta noche baile » , repetían las personas de grave aspecto .", 3, ("baile", "NOUN")),
+        (
+            "Tengo la cabeza como si me hubieran sacado los sesos , poniéndome en su lugar miga de pan .",
+            15,
+            ("miga", "NOUN"),
+        ),
+        (
+            'Y a Dios rogando y con el mazo dando , y que más valía un " toma " que dos " te daré " .',
+            16,
+            ("toma", "NOUN"),
+        ),
+        (
+            "¡ Anarquismo , no ! , sino panarquismo ; no aquello de ni Dios ni amo , sino todos dioses .",
+            15,
+            ("amo", "NOUN"),
+        ),
+        (
+            "-- Tendríais sarbitos -- interrumpió el viejo , siempre tan guapo -- ; en la limonada hasen falta sarbitos ...",
+            17,
+            ("falta", "NOUN"),
+        ),
+        (
+            "El partido aplazado de la Liga de División de Honor de fútbol sala Playas Castellón-Caja San Fernando se disputará el martes .",
+            12,
+            ("sala", "NOUN"),
+        ),
+        (
+            "Todas las ratonas australianas son denominadas en inglés fairy - wrens ( chochines hada ) aunque no están relacionadas con el verdadero chochín .",
+            13,
+            ("hada", "NOUN"),
+        ),
     ],
 )
 def test_constraints_of_the_context(morph, words, at, expected):
     analysis = morph.analyze_sentence(words.split())[at][0]
     assert (analysis.lemma, analysis.pos) == expected
+
+
+def test_verb_after_a_clitic_is_no_imperative_and_a_participle_no_finite_verb(morph):
+    # `se las mira` is the indicative, `cabeza rota` no verb at all
+    mira = morph.analyze_sentence(
+        ["Si", "bien", "se", "las", "mira", ",", "son", "niñerías", "."]
+    )[4][0]
+    assert (mira.lemma, mira.feats["Mood"]) == ("mirar", "Ind")
+    assert (
+        morph.analyze_sentence(["Ahora", "arreglaremos", "esa", "cabeza", "rota", "."])[4][0].pos
+        != "VERB"
+    )
 
 
 @pytest.mark.parametrize(
