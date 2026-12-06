@@ -366,6 +366,9 @@ fn build(
         let form = group[0].0;
         let rows: Vec<Row> = group.iter().map(|&(_, row)| row).collect();
         builder.set_frequency(form, counts.frequency(form));
+        if counts.only_name(form) {
+            builder.mark_name(form);
+        }
         for &row in &rows {
             let count = counts.count(form, row);
             if count > 0 {

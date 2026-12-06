@@ -269,6 +269,7 @@ impl Dictionary {
                 .or_else(|| self.question_verb(words, sentence, at))
                 .or_else(|| self.imperative_of_usted(lower, sentence, at))
                 .or_else(|| self.opening_clitic(words, lower, sentence, at, start))
+                .or_else(|| self.opening_name(words, lower, sentence, counts, at, start))
                 .or_else(|| self.name_without_accent(words, sentence, at, start));
             if let Some(index) = chosen {
                 promote(&mut sentence[at], index);
@@ -419,11 +420,15 @@ impl Dictionary {
 
     /// In a sentence in capitals a word the dictionary has is no name by its capitals: `EL
     /// MINISTRO` is `ministro`, while `MADRID` stays the name of the dictionary and an acronym
-    /// stays a name when the model gives the word of the dictionary less than CAPITALS_SHARE: in
-    /// `LA ONU Y LA OTAN` `OTAN` is no `otar`
+    /// stays a name when the model gives the word of the dictionary less than CAPITALS_SHARE, and
+    /// so does a word that the treebanks have only as a name: `LA OTAN` is no `otar`
     fn capitals_word(&self, word: &str, list: &[Analysis], caps: bool) -> Option<usize> {
         let top = list.first()?;
-        if !caps || top.source != Source::Rule || self.pos(top) != "PROPN" {
+        if !caps
+            || top.source != Source::Rule
+            || self.pos(top) != "PROPN"
+            || (!word.contains('.') && self.name_in_capitals(word, list))
+        {
             return None;
         }
         list.iter()
@@ -1220,11 +1225,7 @@ impl Dictionary {
         start: bool,
     ) -> Option<usize> {
         let list = &sentence[at];
-        let opening = start
-            && sentence[..at].iter().all(|list| {
-                list.first()
-                    .is_some_and(|analysis| self.pos(analysis) == "PUNCT")
-            })
+        let opening = self.opens(sentence, at, start)
             && words
                 .get(at + 1)
                 .and_then(|word| word.chars().next())
@@ -1318,43 +1319,92 @@ impl Dictionary {
     ) -> Option<usize> {
         let list = &sentence[at];
         let top = list.first()?;
-        let opening = start
-            && sentence[..at].iter().all(|list| {
-                list.first()
-                    .is_some_and(|analysis| self.pos(analysis) == "PUNCT")
-            });
-        // A finite verb past the negation and clitics is the verb of a name: `Lucila se había`
-        let verb_after = (at + 1..sentence.len())
-            .find(|&next| {
-                !matches!(
-                    lower[next].as_str(),
-                    "no" | "me"
-                        | "te"
-                        | "se"
-                        | "nos"
-                        | "os"
-                        | "lo"
-                        | "la"
-                        | "le"
-                        | "los"
-                        | "las"
-                        | "les"
-                )
-            })
-            .is_some_and(|next| self.top_verb_form(sentence, next, "Fin"));
-        if !opening
+        if !self.opens(sentence, at, start)
             || top.source != Source::Rule
             || self.pos(top) != "PROPN"
             || !words[at].chars().next().is_some_and(char::is_uppercase)
             || list
                 .iter()
                 .any(|analysis| analysis.source == Source::Dictionary)
-            || verb_after
+            || self.finite_ahead(lower, sentence, at)
         {
             return None;
         }
         list.iter()
             .position(|analysis| analysis.source == Source::Clitics)
+    }
+
+    /// A capitalized word opening a sentence that the model reads as a name is the finite verb
+    /// that the counts read it as (`Anda.`, `Aplauden.`, `Escucha, Inés`, `Dices bien`) and a
+    /// diminutive of the dictionary, which has no name of it, is that word (`Abuelita, ven`,
+    /// `Papaíto`, not `Rosita`), unless a capitalized word follows, but an abbreviation (`Pere
+    /// Esteve`, `Van Gaal`, but `Mire V. que`), or a finite verb, past the negation and clitics
+    /// (`Minia calló`), for a diminutive a word that may be one (`Clarita oculta la cara`)
+    fn opening_name(
+        &self,
+        words: &[&str],
+        lower: &[String],
+        sentence: &[Vec<Analysis>],
+        counts: &[Counts],
+        at: usize,
+        start: bool,
+    ) -> Option<usize> {
+        let list = &sentence[at];
+        let word = words[at];
+        let capital = |word: &str| word.chars().next().is_some_and(char::is_uppercase);
+        if !self.opens(sentence, at, start)
+            || self.pos(list.first()?) != "PROPN"
+            || !capital(word)
+            || !word.chars().any(char::is_lowercase)
+            || words
+                .get(at + 1)
+                .is_some_and(|next| capital(next) && !next.contains('.'))
+            || self.finite_ahead(lower, sentence, at)
+        {
+            return None;
+        }
+        let known = |analysis: &Analysis| analysis.source == Source::Dictionary;
+        if counts[at].verbal {
+            return list.iter().position(|analysis| {
+                known(analysis)
+                    && matches!(self.pos(analysis), "VERB" | "AUX")
+                    && self.has(analysis, "VerbForm", "Fin")
+            });
+        }
+        // ... and a name may be the subject of a word the model misreads: `Clarita oculta la cara`
+        let verb_next = (at + 1..sentence.len())
+            .find(|&next| lower[next] != "no" && !clitics::is_clitic(&lower[next]))
+            .is_some_and(|next| {
+                sentence[next].iter().any(|analysis| {
+                    matches!(self.pos(analysis), "VERB" | "AUX")
+                        && self.has(analysis, "VerbForm", "Fin")
+                })
+            });
+        if verb_next
+            || list
+                .iter()
+                .any(|analysis| known(analysis) && self.pos(analysis) == "PROPN")
+        {
+            return None;
+        }
+        list.iter()
+            .position(|analysis| known(analysis) && self.diminutive_of(analysis).is_some())
+    }
+
+    /// Whether a word opens its sentence: only punctuation goes before it
+    fn opens(&self, sentence: &[Vec<Analysis>], at: usize, start: bool) -> bool {
+        start
+            && sentence[..at].iter().all(|list| {
+                list.first()
+                    .is_some_and(|analysis| self.pos(analysis) == "PUNCT")
+            })
+    }
+
+    /// Whether a finite verb follows a word past the negation and clitics: `Lucila se había`
+    fn finite_ahead(&self, lower: &[String], sentence: &[Vec<Analysis>], at: usize) -> bool {
+        (at + 1..sentence.len())
+            .find(|&next| lower[next] != "no" && !clitics::is_clitic(&lower[next]))
+            .is_some_and(|next| self.top_verb_form(sentence, next, "Fin"))
     }
 
     /// A capitalized word inside a sentence that the model reads as a verb with clitics is a name
@@ -1368,11 +1418,7 @@ impl Dictionary {
     ) -> Option<usize> {
         let list = &sentence[at];
         let top = list.first()?;
-        let inside = !(start
-            && sentence[..at].iter().all(|list| {
-                list.first()
-                    .is_some_and(|analysis| self.pos(analysis) == "PUNCT")
-            }));
+        let inside = !self.opens(sentence, at, start);
         let word = words[at];
         if !inside
             || top.source != Source::Clitics

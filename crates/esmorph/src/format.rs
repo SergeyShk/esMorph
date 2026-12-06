@@ -15,6 +15,11 @@ pub(crate) const MAX_SPELLINGS: usize = 8;
 pub(crate) const MAX_LIST: usize = 255;
 /// The bit of the length of a list of analyses: the list has probabilities
 pub(crate) const HAS_PROBABILITIES: u32 = 1 << 8;
+/// The bit of the length of a list of analyses: the treebanks have its word form only as a name
+/// (`otan` of `OTAN`)
+pub(crate) const ONLY_NAME: u32 = 1 << 9;
+/// The bits of the length of a list of analyses that are no part of the number
+pub(crate) const LIST_FLAGS: u32 = HAS_PROBABILITIES | ONLY_NAME;
 /// A probability is kept in millionths
 pub(crate) const PROBABILITY_SCALE: u32 = 1_000_000;
 /// The flag of a form of a table: a variant of another form with the same features (`hablás` of
@@ -47,7 +52,7 @@ pub(crate) const MAX_ENDING: usize = 5;
 pub(crate) const MIN_ENDING_COUNT: u32 = 3;
 /// Largest dictionary file: offsets into records and variants are of 32 bits
 pub(crate) const MAX_FILE: u64 = 1 << 31;
-const VERSION: u32 = 11;
+const VERSION: u32 = 12;
 const HEADER: usize = 16;
 const ALIGN: usize = 8;
 const SECTIONS: usize = 18;
@@ -77,7 +82,8 @@ pub(crate) struct Sections {
     /// Automaton "word form with plain vowels - `WordValue`"
     pub words: Vec<u8>,
     /// Lists of analyses in the order of their probability: the length with `HAS_PROBABILITIES` if
-    /// the list has them, `(table << 16) | form` of every analysis, then their probabilities
+    /// the list has them and `ONLY_NAME` if the treebanks have its word form only as a name,
+    /// `(table << 16) | form` of every analysis, then their probabilities
     pub records: Vec<u32>,
     /// Spellings of keys that do not fit the value of the automaton: the number of spellings, then
     /// each spelling - the accent places, the start of the list of analyses and the weight among
@@ -718,21 +724,21 @@ pub(crate) mod tests {
             assert!(layout(broken, true).is_err());
         }
         let mut other = data.clone();
-        other[8] = 10;
+        other[8] = 11;
         assert!(
             layout(&other, true)
                 .err()
                 .unwrap()
                 .to_string()
-                .contains("format version 10, supported 11: build the dictionary again")
+                .contains("format version 11, supported 12: build the dictionary again")
         );
-        other[8] = 12;
+        other[8] = 13;
         assert!(
             layout(&other, true)
                 .err()
                 .unwrap()
                 .to_string()
-                .contains("format version 12, supported 11: the dictionary is of a newer esMorph")
+                .contains("format version 13, supported 12: the dictionary is of a newer esMorph")
         );
         let mut foreign = data.clone();
         foreign[0] = b'X';

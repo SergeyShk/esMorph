@@ -1212,6 +1212,21 @@ def test_analyze_sentence(morph):
         ("Y así las uso contigo .", 3, ("usar", "VERB")),
         ("Vas á perder las colores .", 4, ("color", "NOUN")),
         ("Crecía el estrépito , engrosaban las haces .", 6, ("haz", "NOUN")),
+        # A word opening a sentence that the counts read as a verb or a diminutive is no name, unless
+        # a capitalized word, a finite verb or a name of the dictionary says it is one
+        ("( Aplauden . )", 1, ("aplaudir", "VERB")),
+        ("Escucha , idiota ...", 0, ("escuchar", "VERB")),
+        ("Mire V. que es un secreto .", 0, ("mirar", "VERB")),
+        ("-- Papaíto , te desconozco : estás hecho un calaverón .", 1, ("papaíto", "NOUN")),
+        ("Pere Esteve ocupa la secretaria general de CDC .", 0, ("Pere", "PROPN")),
+        ("Minia reflexionó antes de contestar :", 0, ("Minia", "PROPN")),
+        ("Clarita oculta la cara entre las manos .", 0, ("Clarita", "PROPN")),
+        ("Conchita .", 0, ("Conchita", "PROPN")),
+        # A heading with a Roman numeral of one letter is in capitals, and a word the treebanks have
+        # only as a name stays one there
+        ("CAPÍTULO I", 0, ("capítulo", "NOUN")),
+        ("LA PÉRGOLA .", 1, ("PÉRGOLA", "PROPN")),
+        ("LA OTAN .", 1, ("OTAN", "PROPN")),
         (
             "Anoche compartía yo su pena , mientras papá , que en las situaciones más graves , callaba .",
             7,
