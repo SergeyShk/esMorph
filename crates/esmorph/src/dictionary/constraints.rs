@@ -1339,7 +1339,7 @@ impl Dictionary {
     /// diminutive of the dictionary, which has no name of it, is that word (`Abuelita, ven`,
     /// `Papaíto`, not `Rosita`), unless a capitalized word follows, but an abbreviation (`Pere
     /// Esteve`, `Van Gaal`, but `Mire V. que`), or a finite verb, past the negation and clitics
-    /// (`Minia calló`), for a diminutive a word that may be one (`Clarita oculta la cara`)
+    /// (`Minia calló`, `Clarita oculta la cara`)
     fn opening_name(
         &self,
         words: &[&str],
@@ -1354,7 +1354,6 @@ impl Dictionary {
         let capital = |word: &str| word.chars().next().is_some_and(char::is_uppercase);
         if !self.opens(sentence, at, start)
             || self.pos(list.first()?) != "PROPN"
-            || !capital(word)
             || !word.chars().any(char::is_lowercase)
             || words
                 .get(at + 1)
@@ -1366,24 +1365,13 @@ impl Dictionary {
         let known = |analysis: &Analysis| analysis.source == Source::Dictionary;
         if counts[at].verbal {
             return list.iter().position(|analysis| {
-                known(analysis)
-                    && matches!(self.pos(analysis), "VERB" | "AUX")
+                matches!(self.pos(analysis), "VERB" | "AUX")
                     && self.has(analysis, "VerbForm", "Fin")
             });
         }
-        // ... and a name may be the subject of a word the model misreads: `Clarita oculta la cara`
-        let verb_next = (at + 1..sentence.len())
-            .find(|&next| lower[next] != "no" && !clitics::is_clitic(&lower[next]))
-            .is_some_and(|next| {
-                sentence[next].iter().any(|analysis| {
-                    matches!(self.pos(analysis), "VERB" | "AUX")
-                        && self.has(analysis, "VerbForm", "Fin")
-                })
-            });
-        if verb_next
-            || list
-                .iter()
-                .any(|analysis| known(analysis) && self.pos(analysis) == "PROPN")
+        if list
+            .iter()
+            .any(|analysis| known(analysis) && self.pos(analysis) == "PROPN")
         {
             return None;
         }

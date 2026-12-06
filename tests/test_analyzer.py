@@ -1220,7 +1220,14 @@ def test_analyze_sentence(morph):
         ("-- Papaíto , te desconozco : estás hecho un calaverón .", 1, ("papaíto", "NOUN")),
         ("Pere Esteve ocupa la secretaria general de CDC .", 0, ("Pere", "PROPN")),
         ("Minia reflexionó antes de contestar :", 0, ("Minia", "PROPN")),
-        ("Clarita oculta la cara entre las manos .", 0, ("Clarita", "PROPN")),
+        (
+            "Clarita oculta la cara entre las manos y llora , llora de vergüenza ; no sabe bien por qué llora .",
+            0,
+            ("Clarita", "PROPN"),
+        ),
+        ("El Haya .", 1, ("Haya", "PROPN")),
+        ("Presto : ocultaos .", 0, ("presto", "ADV")),
+        ("PRINCIPE .", 0, ("PRINCIPE", "PROPN")),
         ("Conchita .", 0, ("Conchita", "PROPN")),
         # A heading with a Roman numeral of one letter is in capitals, and a word the treebanks have
         # only as a name stays one there
