@@ -533,16 +533,27 @@ impl Dictionary {
     /// splits as a finite form stressed on its last syllable with an enclitic without an accent is
     /// first of all that verb (`quedose`), with a capital letter a name first unless the enclitic is
     /// `se`, `me` or `le` (`Vase`). A lowercase word without a period that the dictionary has only
-    /// with one is that abbreviation (`etc` is `etc.`). A token that is none
+    /// with one is that abbreviation (`etc` is `etc.`), and so is a word with an ordinal indicator
+    /// without the period before it (`nº` is `n.º`). A token that is none
     /// of these gets the analyses of the rules:
     /// punctuation, a symbol, a number, an ordinal number in digits, a Roman numeral, a name with a
     /// capital letter, an address, an abbreviation. A lowercase word that is none of these is
     /// guessed: by its last part after a hyphen, by the word without a known prefix, as a verb with
     /// clitics of a guessed host or by the dictionary words with its ending
     pub fn analyze(&self, word: &str) -> Vec<Analysis> {
-        let mut analyses = self.analyze_spelling(word);
-        // An acronym of the dictionary is one in capitals: `ONU`, but not `Sao` or `okey`
-        if !word.contains('.') && word.chars().any(char::is_lowercase) {
+        self.analyze_word(word, true)
+    }
+
+    /// `analyze`, `end` - whether the word may have given its last period to the end of the
+    /// sentence
+    fn analyze_word(&self, word: &str, end: bool) -> Vec<Analysis> {
+        let mut analyses = self.analyze_spelling(word, end);
+        // An acronym of the dictionary is one in capitals, the `s` of its plural aside: `ONU`,
+        // `CDs`, but not `Sao` or `okey`
+        if !word.contains(['.', 'ª', 'º'])
+            && word.chars().any(char::is_lowercase)
+            && rules::capitals(word).is_none()
+        {
             for analysis in &mut analyses {
                 if analysis.source == Source::Dictionary && !analysis.word.contains('.') {
                     analysis.ud =
@@ -553,8 +564,8 @@ impl Dictionary {
         analyses
     }
 
-    /// `analyze` but for the case of an acronym
-    fn analyze_spelling(&self, word: &str) -> Vec<Analysis> {
+    /// `analyze_word` but for the case of an acronym
+    fn analyze_spelling(&self, word: &str, end: bool) -> Vec<Analysis> {
         let word = normalized(word);
         let upper = word.chars().any(char::is_uppercase);
         let (found, exact) = self.spelled(&word);
@@ -621,15 +632,18 @@ impl Dictionary {
         }
         let mut analyses = found;
         // An abbreviation with a period is the noun or symbol of the dictionary without it: `kg.`
-        // is `kg`, `pág.` is `pág`
+        // is `kg`, `pág.` and `Pág.` are `pág`, but one in capitals stays (`BROS.`) and an initial
+        // is no letter (`J.`)
         if analyses.is_empty()
             && let Some(stem) = word.strip_suffix('.')
-            && !stem.is_empty()
-            && stem.chars().all(|c| c.is_alphabetic() && !c.is_uppercase())
+            && stem.chars().all(char::is_alphabetic)
+            && (stem.chars().skip(1)).all(|c| !c.is_uppercase())
+            && (!upper || stem.chars().nth(1).is_some())
         {
             let known = self.found(stem);
             // A word of the dictionary with the period of a sentence is no abbreviation: `come.`
-            if !known.is_empty()
+            if !upper
+                && !known.is_empty()
                 && !(known.iter()).any(|analysis| {
                     (self.ud.get(analysis.ud))
                         .is_some_and(|tag| matches!(tag.pos(), "NOUN" | "SYM"))
@@ -654,15 +668,26 @@ impl Dictionary {
                 analysis.prob /= total;
             }
         }
-        // An abbreviation whose last period the segmenter took for the end of a sentence: `etc`
-        // is `etc.`
+        // An abbreviation with an ordinal indicator after a letter has its period before it: `nº`
+        // is `n.º`, and a degree sign after a letter is the indicator (`n°`)
         if analyses.is_empty()
+            && let Some(stem) = word.strip_suffix(['ª', 'º', '°'])
+            && stem.chars().next_back().is_some_and(char::is_alphabetic)
+        {
+            let indicator = if word.ends_with('ª') { 'ª' } else { 'º' };
+            analyses = self.found(&format!("{stem}.{indicator}"));
+        }
+        // An abbreviation whose last period the segmenter took for the end of a sentence: `etc`
+        // is `etc.`, but `clas` is no `clás.`
+        if analyses.is_empty()
+            && end
             && !word.ends_with('.')
             && word.chars().all(|c| c.is_alphabetic() || c == '.')
             && !upper
-            && (word.contains('.') || word.chars().count() >= 3)
+            && word.chars().nth(1).is_some()
+            && let (dotted, true) = self.spelled(&format!("{word}."))
         {
-            analyses = self.found(&format!("{word}."));
+            analyses = dotted;
         }
         // The accent of a participle without its `d` is no lost one: `perdío` is `perdido`, not
         // `perdió`, `marío` is `marido`, not `Mario`; a word of only the extra source is no
@@ -914,7 +939,9 @@ impl Dictionary {
     /// share: a short word and a word of only the extra source are mostly an acronym or a name, so
     /// their name usually goes first, while a longer word and a word of a closed class are mostly
     /// words of a headline, so their name usually goes after the analyses of the dictionary. A
-    /// Roman numeral in `I` of an open class gets the analyses of a numeral instead: `VI`, `XI`
+    /// Roman numeral in `I` of an open class gets the analyses of a numeral instead: `VI`, `XI`.
+    /// The name of a short word is an acronym but for a title (`DON`, `DOÑA`), and in Roman
+    /// letters only if the dictionary has the word as one (`CD`)
     fn add_name(&self, token: &str, analyses: &mut Vec<Analysis>) {
         let pos = |analysis: &Analysis| self.ud.get(analysis.ud).map(|tag| tag.pos());
         if analyses
@@ -943,8 +970,19 @@ impl Dictionary {
             let (number, name) = rules::roman_shares(token);
             let rules = [(Rule::Roman, share * number), (Rule::Name, share * name)];
             self.add_rules(token, &rules, analyses);
-        } else {
-            self.add_rules(token, &[(Rule::Name, share)], analyses);
+            return;
+        }
+        let title = analyses.iter().any(|analysis| {
+            pos(analysis) == Some("NOUN") && constraints::TITLES.contains(&analysis.lemma.as_str())
+        });
+        let acronym = rules::abbreviated(token)
+            && !title
+            && (!rules::roman(token) || self.abbreviation(analyses));
+        self.add_rules(token, &[(Rule::Name, share)], analyses);
+        if let Some(tags) = &self.rule_tags {
+            for analysis in analyses.iter_mut().filter(|a| a.source == Source::Rule) {
+                analysis.ud = tags.name(acronym);
+            }
         }
     }
 
@@ -1049,9 +1087,8 @@ impl Dictionary {
             let mut part_seen = Vec::with_capacity(words.len());
             let mut part_counts = Vec::with_capacity(words.len());
             for (piece, range) in sentence_parts(words.len(), SENTENCE_CHUNK).enumerate() {
-                let analyses: Vec<Vec<Analysis>> = words[range.clone()]
-                    .iter()
-                    .map(|word| self.analyze(word.as_ref()))
+                let analyses: Vec<Vec<Analysis>> = (range.clone())
+                    .map(|at| self.analyze_in_sentence(words, at))
                     .collect();
                 part_counts.extend(analyses.iter().map(|list| self.counts(list)));
                 for (at, list) in range.clone().zip(&analyses) {
@@ -1126,6 +1163,35 @@ impl Dictionary {
             }
         }
         Ok(result)
+    }
+
+    /// `analyze` of a word of a sentence: only a word before punctuation may be an abbreviation
+    /// that gave its own period to it (`etc .`, `etc ,`, but `der cortijo`), and there a word is
+    /// also such an abbreviation of the dictionary if the lemma of the first of its analyses is
+    /// one of it (`Ud` is `Ud.`, but `mar` no `mar.` of `marzo`) or if it is a letter after an
+    /// initial (the `C` of `a. C`, the `m` of `p. m`)
+    fn analyze_in_sentence<S: AsRef<str>>(&self, words: &[S], at: usize) -> Vec<Analysis> {
+        let word = words[at].as_ref();
+        let end = (words.get(at + 1))
+            .is_none_or(|next| !next.as_ref().chars().any(char::is_alphanumeric));
+        let analyses = self.analyze_word(word, end);
+        if !end || !word.chars().all(char::is_alphabetic) {
+            return analyses;
+        }
+        let dotted = format!("{word}.");
+        let initial = |word: &str| {
+            word.strip_suffix('.')
+                .is_some_and(|letter| letter.chars().count() == 1)
+        };
+        let letter = word.chars().nth(1).is_none() && at > 0 && initial(words[at - 1].as_ref());
+        let abbreviation = (analyses.first()).is_some_and(|first| {
+            (self.found(&dotted).iter()).any(|analysis| analysis.lemma == first.lemma)
+        });
+        match letter || abbreviation {
+            true => Some(self.analyze(&dotted)).filter(|dotted| !dotted.is_empty()),
+            false => None,
+        }
+        .unwrap_or(analyses)
     }
 
     /// Whether a word in capitals that a rule reads as a name is one: the treebanks have it only
@@ -1500,8 +1566,9 @@ impl Dictionary {
 
     /// Forms of the lexeme of an analysis in the order of its paradigm: the lemma, the main forms by
     /// their features, then the variants; the probability of each is one. A verb with clitics
-    /// gives the forms of its verb, without clitics; an analysis without a table, of a rule, is
-    /// its only form
+    /// gives the forms of its verb, without clitics; an abbreviation read by its word without the
+    /// period gives them with the period (`pág.`, `págs.`); an analysis without a table, of a
+    /// rule, is its only form
     pub fn forms(&self, analysis: &Analysis) -> Vec<Analysis> {
         if analysis.entry.is_none() {
             return vec![Analysis {
@@ -1513,11 +1580,31 @@ impl Dictionary {
             return Vec::new();
         };
         let own = self.is_own_analysis(analysis);
+        let short = self.read_short(analysis, &lexeme);
         (0..lexeme.cells.len())
             .filter(|&form| self.takes_form(&lexeme, form, own))
             .filter_map(|form| self.form(&lexeme, form, analysis.forms_source()))
-            .map(|form| with_lemma(form, &analysis.lemma))
+            .map(|form| self.with_period(with_lemma(form, &analysis.lemma), short))
             .collect()
+    }
+
+    /// Whether an analysis is an abbreviation read by its word without the period (`pág.` of
+    /// `pág`): its tag has an `Abbr` that its form in the table has not
+    fn read_short(&self, analysis: &Analysis, lexeme: &Lexeme) -> bool {
+        (self.ud.get(analysis.ud)).is_some_and(|tag| tag.feat("Abbr").is_some())
+            && (analysis.entry)
+                .and_then(|entry| lexeme.ud(usize::from(entry.form)))
+                .and_then(|number| self.ud.get(number))
+                .is_some_and(|form| form.feat("Abbr").is_none())
+    }
+
+    /// A form of an abbreviation read by its word without the period, with the period: `págs.`
+    fn with_period(&self, mut form: Analysis, short: bool) -> Analysis {
+        if short {
+            form.word.push('.');
+            form.ud = (self.abbreviated.get(usize::from(form.ud)).copied()).unwrap_or(form.ud);
+        }
+        form
     }
 
     /// The form of the lexeme of an analysis with the features `feats` ("name", "value"): of the
@@ -1532,8 +1619,9 @@ impl Dictionary {
     /// `hablar` with `Tense=Past` is `hablé`. A form of such a part of speech without a gender or a
     /// number takes any, though a form that has it goes first: `grande` with `Gender=Fem` is
     /// `grande`. A value of a form may list several (`Case=Acc,Nom`): any of them matches. A verb
-    /// with clitics inflects as its verb, without clitics; an analysis of a rule gives itself if it
-    /// has the features or, as a nominal, lacks the gender or number
+    /// with clitics inflects as its verb, without clitics, an abbreviation read by its word without
+    /// the period as that word, with the period (`pág.` in the plural is `págs.`); an analysis of
+    /// a rule gives itself if it has the features or, as a nominal, lacks the gender or number
     pub fn inflect(&self, analysis: &Analysis, feats: &[(&str, &str)]) -> Option<Analysis> {
         if analysis.entry.is_none() {
             let tag = self.ud.get(analysis.ud)?;
@@ -1556,9 +1644,13 @@ impl Dictionary {
         let cell = |form: usize| lexeme.cells[form] & !EXTRA;
         let own = *lexeme.cells.get(own_form)? & !EXTRA;
         let tag = self.ud.get(analysis.ud)?;
+        // The `Abbr` of an abbreviation read by its word without the period is none of the forms
+        // of the word: asked for, it is in the period of the form
+        let short = self.read_short(analysis, &lexeme);
         // Names and values as numbers of the strings of the tags, compared as numbers; a name
         // without a number is in no tag
         let feats: Vec<(Option<u16>, Value)> = (feats.iter())
+            .filter(|&&(name, _)| !(short && name == "Abbr"))
             .map(|&(name, text)| (self.ud.number(name), self.value(text)))
             .collect();
         let mut wanted: Vec<(Option<u16>, Value)> = (tag.feat_pairs())
@@ -1711,7 +1803,7 @@ impl Dictionary {
             best = main;
         }
         let form = self.form(&lexeme, best, analysis.forms_source())?;
-        Some(with_lemma(form, &analysis.lemma))
+        Some(self.with_period(with_lemma(form, &analysis.lemma), short))
     }
 
     /// A value of a feature with the number of its string
@@ -2393,10 +2485,10 @@ fn twin_tags(
     numbers
 }
 
-/// The tag with `Abbr=Yes` of every noun of `ud` without it
+/// The tag with `Abbr=Yes` of every noun and symbol of `ud` without it
 fn abbreviated_nouns(ud: &mut UdTags) -> Vec<u16> {
     twin_tags(ud, |pos, feats| {
-        if pos != "NOUN" || feats.iter().any(|(name, _)| name == "Abbr") {
+        if !matches!(pos, "NOUN" | "SYM") || feats.iter().any(|(name, _)| name == "Abbr") {
             return None;
         }
         let mut feats = feats.to_vec();

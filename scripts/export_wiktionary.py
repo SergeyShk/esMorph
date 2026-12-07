@@ -147,6 +147,8 @@ MASCULINE_PARTICIPLE = "Gender=Masc|Number=Sing|Tense=Past|VerbForm=Part"
 WORD_SIGNS = {".", "-", "'"}
 APOCOPE = "before a noun "
 MAX_WORD = 64
+# Letters of modifiers that stand for ordinal indicators
+INDICATORS = str.maketrans("ᵃᵒ", "ªº")
 # More rows than a table of an entry has: the places of the rows of further etymologies follow
 TABLE_ROWS = 10_000
 # Plurals of the names of letters `ve`, `de` and `ere` that are almost always the forms of `tú` of
@@ -302,7 +304,8 @@ def features(pos: str, tags: set[str]) -> list[dict[str, str]]:
 
 def clean(word: str) -> str | None:
     """
-    A word as the dictionary keeps it: NFC and lower case
+    A word as the dictionary keeps it: NFC and lower case, with ordinal indicators as such
+    (`prof.ᵃ` is `prof.ª`)
 
     Arguments:
         word (str): Word of the entry
@@ -311,7 +314,7 @@ def clean(word: str) -> str | None:
         str | None: The word, or `None` if it is no single word: tables hold `-` for a missing form,
         entries hold phrases, signs and affixes
     """
-    word = unicodedata.normalize("NFC", word.lower())
+    word = unicodedata.normalize("NFC", word.lower()).translate(INDICATORS)
     valid = (
         len(word) <= MAX_WORD
         and not word.startswith("-")
@@ -1192,9 +1195,9 @@ def genderless(table: set[conventions.Row]) -> set[conventions.Row]:
 
 def abbreviated(form: str) -> bool:
     """Whether a form is written as an abbreviation: letters and periods, a period or an ordinal
-    indicator after one last (`sr.`, `pág.`, `ee.uu.`, `d.ª`)"""
+    indicator last (`sr.`, `pág.`, `ee.uu.`, `d.ª`, `mª`)"""
     return (
-        (form.endswith(".") or (form.endswith(("ª", "º")) and "." in form))
+        form.endswith((".", "ª", "º"))
         and any(ch.isalpha() for ch in form)
         and all(ch.isalpha() or ch in ".ªº" for ch in form)
     )
@@ -1216,10 +1219,14 @@ def acronyms(entries: Iterable[dict]) -> set[tuple[str, str]]:
 
 def with_abbreviation(row: conventions.Row, acronym: set[tuple[str, str]]) -> conventions.Row:
     """A row of an abbreviation with `Abbr=Yes` among its features, in the order of CoNLL-U: a form
-    with a period or the form of an acronym itself, not the other spellings of its lexeme (`okey` of
-    `ok`)"""
+    with a period, the form of an acronym itself and its plural with `s` (`cds` of `cd`), not the
+    other spellings of its lexeme (`okey` of `ok`)"""
     lemma, pos, form, feats = row
-    if not (abbreviated(form) or (form, pos) in acronym):
+    if not (
+        abbreviated(form)
+        or (form, pos) in acronym
+        or ((lemma, pos) in acronym and form == f"{lemma}s")
+    ):
         return row
     pairs = [] if feats == "_" else feats.split("|")
     pairs = sorted({*pairs, "Abbr=Yes"}, key=str.lower)
@@ -1241,6 +1248,11 @@ def export(output: Path) -> int:
     table, variants, ranks, pairs, old = rows(lambda: snapshot_entries(path))
     closed = conventions.closed_classes()
     table, spellings = conventions.apply(table, closed)
+    # Well-known abbreviations that Wiktionary has not as forms of their words are variants of them:
+    # `sres.` of `señor`, `lic.` of `licenciado`
+    abbreviations = conventions.closed_classes(conventions.ABBREVIATIONS)
+    table |= abbreviations
+    variants |= abbreviations
     # A spelling of a word of the table that the table has not is a variant: `güeno` of `bueno`
     variants |= {(None, pos, form, None) for pos, form in spellings}
     table, spoken = conventions.spoken(table, pairs, conventions.spellings())

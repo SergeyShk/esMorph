@@ -116,6 +116,6 @@ Prebuilt wheels, building from source and the Rust crate are described on the [I
     *   **crates/esmorph-py** - the Python module `esmorph._esmorph` on PyO3
     *   **python/esmorph** - the Python package
     *   **scripts** - exporting Wiktionary and the counts of the treebanks, the conventions of the dictionary, training the context model and the model of unknown words, checking the installed package before publishing and the comparison with other tools
-    *   **data** - the tables of closed classes after UD Spanish AnCora, of the symbols of units and of spoken spellings, the weights of the context model and of the model of unknown words
+    *   **data** - the tables of closed classes after UD Spanish AnCora, of the symbols of units, of spoken spellings and of well-known abbreviations, the weights of the context model and of the model of unknown words
     *   **docs** - MkDocs documentation in English and Spanish
     *   **tests** - tests of the Python package
