@@ -366,7 +366,8 @@ fn build(
         let form = group[0].0;
         let rows: Vec<Row> = group.iter().map(|&(_, row)| row).collect();
         builder.set_frequency(form, counts.frequency(form));
-        if counts.only_name(form) {
+        // A preposition is no name, though GSD has the old `á` once as X: `VIAJE Á ITALIA`
+        if counts.only_name(form) && !rows.iter().any(|row| row.pos == "ADP") {
             builder.mark_name(form);
         }
         for &row in &rows {

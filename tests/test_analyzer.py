@@ -1227,6 +1227,11 @@ def test_analyze_sentence(morph):
         ),
         ("El Haya .", 1, ("Haya", "PROPN")),
         ("Presto : ocultaos .", 0, ("presto", "ADV")),
+        (
+            "— Apuesto — manifestó Gloria con pena , — á que D. Silvestre no da ninguna pieza á Caifás .",
+            1,
+            ("apostar", "VERB"),
+        ),
         ("PRINCIPE .", 0, ("PRINCIPE", "PROPN")),
         ("Conchita .", 0, ("Conchita", "PROPN")),
         # A heading with a Roman numeral of one letter is in capitals, and a word the treebanks have
@@ -1234,6 +1239,7 @@ def test_analyze_sentence(morph):
         ("CAPÍTULO I", 0, ("capítulo", "NOUN")),
         ("LA PÉRGOLA .", 1, ("PÉRGOLA", "PROPN")),
         ("LA OTAN .", 1, ("OTAN", "PROPN")),
+        ("LLEGADA DE DESAIX Á MARENGO .", 3, ("a", "ADP")),
         (
             "Anoche compartía yo su pena , mientras papá , que en las situaciones más graves , callaba .",
             7,

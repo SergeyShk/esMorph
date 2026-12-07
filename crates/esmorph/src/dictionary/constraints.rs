@@ -427,7 +427,7 @@ impl Dictionary {
         if !caps
             || top.source != Source::Rule
             || self.pos(top) != "PROPN"
-            || (!word.contains('.') && self.name_in_capitals(word, list))
+            || self.name_in_capitals(word, list)
         {
             return None;
         }
@@ -1376,7 +1376,7 @@ impl Dictionary {
             return None;
         }
         list.iter()
-            .position(|analysis| known(analysis) && self.diminutive_of(analysis).is_some())
+            .position(|analysis| self.diminutive_of(analysis).is_some())
     }
 
     /// Whether a word opens its sentence: only punctuation goes before it
