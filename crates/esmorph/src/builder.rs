@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use fst::MapBuilder;
 
@@ -7,8 +7,8 @@ use crate::Error;
 use crate::alphabet::{Alphabet, MAX_KEY, mark_order};
 use crate::format::{
     self, EXTRA, HAS_PROBABILITIES, LEMMA_ONLY, MAX_ENDING, MAX_LIST, MAX_SPELLINGS,
-    MAX_SPOKEN_FORM, MIN_ENDING_COUNT, OLD, PROBABILITY_SCALE, SPOKEN, SPOKEN_FORM_SHIFT, Sections,
-    VARIANT, WIDE_SPELLINGS, WordValue, pack_spelling,
+    MAX_SPOKEN_FORM, MIN_ENDING_COUNT, OLD, ONLY_NAME, PROBABILITY_SCALE, SPOKEN,
+    SPOKEN_FORM_SHIFT, Sections, VARIANT, WIDE_SPELLINGS, WordValue, pack_spelling,
 };
 
 /// Parts of speech whose forms guess unknown words: the closed classes are in the dictionary
@@ -72,6 +72,8 @@ pub struct Builder {
     lexemes: BTreeMap<(String, String), BTreeMap<(String, String), Form>>,
     /// How often texts have a word form
     frequencies: HashMap<String, u32>,
+    /// Word forms that texts have only as names
+    names: HashSet<String>,
     /// How often texts have a part of speech with features
     tag_frequencies: HashMap<(String, String), u32>,
     /// Weights of the context model
@@ -396,6 +398,12 @@ impl Builder {
         }
     }
 
+    /// Marks a word form that texts have only as a name: in a sentence in capitals it stays one
+    /// (`LA OTAN` is no `otar`)
+    pub fn mark_name(&mut self, form: &str) {
+        self.names.insert(form.to_owned());
+    }
+
     /// Adds to how often texts have a part of speech with features, up to `u32::MAX`: a form of a
     /// table guesses unknown words by the number of its word forms with an ending times this
     /// number and one. Every call adds, also for features written in another order
@@ -572,7 +580,8 @@ impl Builder {
             analyses.sort_by_key(|analysis| analysis.place.number);
             let frequency = self.frequencies.get(*word).copied().unwrap_or(0);
             let weight = frequency.saturating_add(analyses.len() as u32);
-            let offset = *offsets.entry(list_of(analyses)).or_insert_with_key(|list| {
+            let list = list_of(analyses, self.names.contains(*word));
+            let offset = *offsets.entry(list).or_insert_with_key(|list| {
                 let offset = records.len() as u32;
                 records.extend_from_slice(list);
                 offset
@@ -800,12 +809,13 @@ fn guess_index(
     Ok((automaton.into_inner().map_err(build_error)?, records))
 }
 
-/// List of analyses as the section `records` keeps it
-fn list_of(analyses: &[Listed]) -> Vec<u32> {
+/// List of analyses as the section `records` keeps it, of a word form that texts have only as a
+/// name or not
+fn list_of(analyses: &[Listed], name: bool) -> Vec<u32> {
     let weighted = analyses
         .iter()
         .any(|analysis| analysis.place.probability.is_some());
-    let flag = if weighted { HAS_PROBABILITIES } else { 0 };
+    let flag = if weighted { HAS_PROBABILITIES } else { 0 } | if name { ONLY_NAME } else { 0 };
     let mut list = Vec::with_capacity(1 + analyses.len() * if weighted { 2 } else { 1 });
     list.push(analyses.len() as u32 | flag);
     list.extend(analyses.iter().map(|analysis| analysis.record));

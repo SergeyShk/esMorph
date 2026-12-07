@@ -9,9 +9,9 @@ use fst::Map;
 use crate::Error;
 use crate::alphabet::{Alphabet, Key};
 use crate::format::{
-    self, EXTRA, HAS_PROBABILITIES, LEMMA_ONLY, Layout, MAX_LIST, MAX_SPELLINGS, OLD,
-    PROBABILITY_SCALE, SPOKEN, SPOKEN_FORM_SHIFT, Slice, Storage, Strings, UD_BITS, VARIANT,
-    WIDE_SPELLINGS, WordValue, unpack_spelling,
+    self, EXTRA, HAS_PROBABILITIES, LEMMA_ONLY, LIST_FLAGS, Layout, MAX_LIST, MAX_SPELLINGS, OLD,
+    ONLY_NAME, PROBABILITY_SCALE, SPOKEN, SPOKEN_FORM_SHIFT, Slice, Storage, Strings, UD_BITS,
+    VARIANT, WIDE_SPELLINGS, WordValue, unpack_spelling,
 };
 use crate::rules::{
     self, CAPS_NAME, CLITICS_NAME, EXTRA_NAME, INITIAL_NAME, LOWER_NAME, RESTORED_NAME,
@@ -1057,8 +1057,12 @@ impl Dictionary {
                 for (at, list) in range.clone().zip(&analyses) {
                     let word = normal[at].as_ref();
                     let standard = match caps[number] {
-                        // An acronym of the dictionary keeps its capitals: `EL IVA`, `EL PIB`
-                        true if !word.contains('.') && self.abbreviation(list) => None,
+                        // An acronym of the dictionary and a name of the treebanks: `EL IVA`, `LA OTAN`
+                        true if !word.contains('.')
+                            && (self.abbreviation(list) || self.name_in_capitals(word, list)) =>
+                        {
+                            None
+                        }
                         true => lower_case_word(word, list, opening == Some(at)),
                         false => standard_word(word, list, opening == Some(at)),
                     };
@@ -1122,6 +1126,28 @@ impl Dictionary {
             }
         }
         Ok(result)
+    }
+
+    /// Whether a word in capitals that a rule reads as a name is one: the treebanks have it only
+    /// as a name (`OTAN`, not `otan` of `otar`)
+    pub(crate) fn name_in_capitals(&self, word: &str, analyses: &[Analysis]) -> bool {
+        (analyses.iter()).any(|analysis| {
+            analysis.source == Source::Rule
+                && self
+                    .ud_tag(analysis.ud)
+                    .is_some_and(|tag| tag.pos() == "PROPN")
+        }) && self.only_name(word)
+    }
+
+    /// Whether the treebanks have a word only as a name: `otan` of `OTAN`
+    fn only_name(&self, word: &str) -> bool {
+        let Some((key, spellings, _)) = self.lookup(&normalized(word)) else {
+            return false;
+        };
+        let lists = self.records();
+        spellings.matching(key.marks).any(|(_, records, _)| {
+            (lists.get(records as usize)).is_some_and(|&head| head & ONLY_NAME != 0)
+        })
     }
 
     /// Whether the first analysis of the dictionary among `analyses` is an abbreviation
@@ -1874,7 +1900,7 @@ impl Dictionary {
         let mut start = 0;
         while start < lists.len() {
             let head = lists[start];
-            let count = (head & !HAS_PROBABILITIES) as usize;
+            let count = (head & !LIST_FLAGS) as usize;
             if count > MAX_LIST {
                 return invalid("a list is longer than 255 items");
             }
@@ -2113,7 +2139,7 @@ fn with_host_source(
 fn analyses_at(lists: &[u32], offset: u32) -> Option<(&[u32], &[u32])> {
     let start = offset as usize + 1;
     let head = *lists.get(start - 1)?;
-    let count = (head & !HAS_PROBABILITIES) as usize;
+    let count = (head & !LIST_FLAGS) as usize;
     if count > MAX_LIST {
         return None;
     }
@@ -2405,7 +2431,10 @@ fn in_capitals<S: AsRef<str>>(words: &[S]) -> bool {
         {
             return false;
         }
-        long += usize::from(word.chars().filter(|c| c.is_alphabetic()).nth(1).is_some());
+        // ... and a Roman numeral of one letter: `CAPÍTULO I`
+        long += usize::from(
+            word.chars().filter(|c| c.is_alphabetic()).nth(1).is_some() || rules::roman(word),
+        );
     }
     long >= 2
 }
@@ -3630,6 +3659,19 @@ pub(crate) mod tests {
             );
             assert_eq!(analyses[0].word, "autónoma");
         }
+    }
+
+    #[test]
+    fn a_word_of_names_is_known_in_any_case() {
+        // `otan` is a word of the dictionary that the treebanks have only as a name, `vida` is not
+        let mut builder = Builder::new();
+        builder.meta("{}");
+        builder.add_form("otar", "VERB", "otan", "").unwrap();
+        builder.add_form("vida", "NOUN", "vida", "").unwrap();
+        builder.mark_name("otan");
+        let dictionary = Dictionary::from_bytes(&builder.build().unwrap()).unwrap();
+        assert!(dictionary.only_name("OTAN") && dictionary.only_name("otan"));
+        assert!(!dictionary.only_name("VIDA") && !dictionary.only_name("xyz"));
     }
 
     #[test]
