@@ -199,6 +199,22 @@ def test_spoken_spelling_has_the_analyses_of_the_standard_word(morph, token, wor
     assert token not in {form.word for form in analysis.forms()}
 
 
+def test_spoken_spelling_of_a_contraction_in_a_name_is_one_word(morph):
+    # `der` between `van` or `von` and a name is a word of the name
+    for text, at in [
+        ("Ursula von der Leyen preside la Comisión .", 2),
+        ("Edwin van der Sar paró el penalti .", 2),
+    ]:
+        assert all(len(a.words) == 1 for a in morph.analyze_sentence(text.split())[at]), text
+    # ... but not before a name alone or after the verb `van`, and `del` stays a contraction
+    for text, at in [
+        ("Ese es el dinero der Banco .", 4),
+        ("Se van der pueblo .", 2),
+        ("Se van del Real Madrid .", 2),
+    ]:
+        assert morph.analyze_sentence(text.split())[at][0].words == ("de", "el"), text
+
+
 def test_spoken_spelling_keeps_other_words(morph):
     # A spelling with another sense keeps it; `tos` is only a cough, `todos` is `toos`
     assert {(a.word, a.lemma) for a in morph.analyze("pos")} >= {("pos", "pos"), ("pues", "pues")}

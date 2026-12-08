@@ -1171,12 +1171,24 @@ impl Dictionary {
     /// that gave its own period to it (`etc .`, `etc ,`, but `de gro negro`), and there a word is
     /// also such an abbreviation of the dictionary if the lemma of the first of its analyses is
     /// one of it (`Ud` is `Ud.`, but `mar` no `mar.` of `marzo`) or if it is a letter after an
-    /// initial (the `C` of `a. C`, the `m` of `p. m`)
+    /// initial (the `C` of `a. C`, the `m` of `p. m`). A spelling of a contraction between `van`
+    /// or `von` and a capitalized word is one word of a name: `von der Leyen`, but `der Banco`
     fn analyze_in_sentence<S: AsRef<str>>(&self, words: &[S], at: usize) -> Vec<Analysis> {
         let word = words[at].as_ref();
         let end = (words.get(at + 1))
             .is_none_or(|next| !next.as_ref().chars().any(char::is_alphanumeric));
-        let analyses = self.analyze_word(word, end);
+        let mut analyses = self.analyze_word(word, end);
+        if at > 0
+            && (["van", "von"].iter()).any(|name| words[at - 1].as_ref().eq_ignore_ascii_case(name))
+            && (words.get(at + 1)).is_some_and(|next| next.as_ref().starts_with(char::is_uppercase))
+            && clitics::contraction(word).is_none()
+        {
+            for analysis in &mut analyses {
+                if clitics::contraction(&analysis.word).is_some() {
+                    analysis.words.clear();
+                }
+            }
+        }
         if !end || !word.chars().all(char::is_alphabetic) {
             return analyses;
         }
