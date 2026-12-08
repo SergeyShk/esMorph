@@ -360,12 +360,19 @@ impl Dictionary {
         if !lexeme.stem.chars().any(vowel) {
             return None;
         }
+        let lemma = lexeme.spell(&self.suffixes, 0)?;
+        let lemma_suffix = *lexeme.paradigm.first()? as usize;
+        // The `e` of a verb in `-eír` gives way to `í` (`ríe`, `rió`), unlike the `o` of `oír`
+        // (`oye`): such a verb takes no table that keeps it in the stem
+        if lemma.ends_with("eír") && !self.suffixes.get(lemma_suffix)?.ends_with("eír") {
+            return None;
+        }
         // A guessed word is no abbreviation, though the form it follows may be one (`dni`)
         let ud = lexeme.ud(usize::from(entry.form))?;
         Some(Cell {
             ud: self.plain.get(usize::from(ud)).copied().unwrap_or(ud),
-            lemma: lexeme.spell(&self.suffixes, 0)?,
-            lemma_suffix: *lexeme.paradigm.first()? as usize,
+            lemma,
+            lemma_suffix,
             form_suffix: *lexeme.paradigm.get(usize::from(entry.form))? as usize,
         })
     }
@@ -630,6 +637,33 @@ mod tests {
         assert_eq!(analyses[0].lemma, "zorro");
         let total: f64 = analyses.iter().map(|analysis| analysis.prob).sum();
         assert!((total - 1.0).abs() < 1e-9, "{total}");
+    }
+
+    #[test]
+    fn a_variant_parts_no_lexeme_from_its_table() {
+        let mut builder = Builder::new();
+        for noun in ["gato", "perro", "pato"] {
+            let stem = noun.strip_suffix('o').unwrap();
+            builder.add_form(noun, "NOUN", noun, "Number=Sing").unwrap();
+            builder
+                .add_form(noun, "NOUN", &format!("{stem}os"), "Number=Plur")
+                .unwrap();
+        }
+        builder
+            .add_form("gato", "NOUN", "gatto", "Number=Sing")
+            .unwrap();
+        builder
+            .mark_variant("gato", "NOUN", "gatto", "Number=Sing")
+            .unwrap();
+        builder
+            .add_form("perro", "NOUN", "perru", "Number=Sing")
+            .unwrap();
+        builder
+            .mark_spoken("perro", "NOUN", "perru", "Number=Sing", "perro")
+            .unwrap();
+        let dictionary = Dictionary::from_bytes(&builder.build().unwrap()).unwrap();
+        // The three nouns are a sample, though `gato` has a variant and `perro` a spoken spelling
+        assert_eq!(summary(&dictionary, "zorros")[0].1, "zorro");
     }
 
     #[test]
