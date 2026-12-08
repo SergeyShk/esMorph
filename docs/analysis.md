@@ -69,7 +69,7 @@ Analyses go from the most probable to the least. `prob` is the share of an analy
 
 ## Diminutives { #diminutives }
 
-A diminutive keeps its own lemma, as in the treebanks: `casitas` is a form of `casita`. `diminutive_of` gives the word it is a diminutive of, as Wiktionary gives it in the first sense of the word: `casita` is a diminutive of `casa`, `poquito` of `poco`, `ahorita` of `ahora`. A word whose first sense in Wiktionary is its own has none, though Wiktionary also has it as a diminutive: `señorita`, `granito`; a word whose first sense is a diminutive keeps it, even if texts mostly use it as a word of its own: `patilla` is a diminutive of `pata`. About two thousand nouns, adjectives and adverbs of the dictionary have it.
+A diminutive keeps its own lemma, as in the treebanks: `casitas` is a form of `casita`. `diminutive_of` gives the word it is a diminutive of, as Wiktionary gives it in the first sense of the word: `casita` is a diminutive of `casa`, `poquito` of `poco`, `ahorita` of `ahora`. A word whose first sense in Wiktionary is its own has none, though Wiktionary also has it as a diminutive: `señorita`, `granito`; a word whose first sense is a diminutive keeps it, and so does the feminine of a diminutive, even if texts mostly use it as a word of its own: `patilla` is a diminutive of `pata`, `muchachita` of `muchacha`. An adjective with the spelling of a diminutive noun is a diminutive of the adjective of its word: `chiquito` of `chico`. About two thousand nouns, adjectives and adverbs of the dictionary have it.
 
 === "Code"
 
@@ -183,7 +183,7 @@ A lowercase word that neither the dictionary nor the rules know gets guessed ana
 - a word with a hyphen is analyzed by its last part of an open class or a numeral: `palestino-israelíes` is a form of `palestino-israelí`;
 - a word with a known prefix is analyzed by the dictionary word without it, of four letters at least after a prefix of three: `supergallos` is a form of `supergallo`, `sobreandan` of `sobreandar`;
 - a verb with clitics is analyzed by its guessed gerund, or by its guessed infinitive before `se` or a clitic of the third person: `autogenerarse` is `autogenerar` + `se`;
-- any other word is analyzed by the forms and inflection of the dictionary words with the same endings of up to five letters, which a model that reads the letters of the word chooses among: it learned from the words of the dictionary how a word of every part of speech and inflection ends, and prefers the features that the treebanks have more often; a word in `-ísimo` is an adjective of `Degree=Abs`: `esbeltísima` is a form of `esbeltísimo`.
+- any other word is analyzed by the forms and inflection of the dictionary words with the same endings of up to five letters, which a model that reads the letters of the word chooses among: it learned from the words of the dictionary how a word of every part of speech and inflection ends, and prefers the features that the treebanks have more often; a word in `-ísimo` is an adjective of `Degree=Abs`: `esbeltísima` is a form of `esbeltísimo`; a verb in `-eír` is conjugated as `reír`, not as `oír`: `prerreír` gives `prerrío`.
 
 A guessed word has its forms, guessed too: `forms()` and `inflect()` work as for a word of the dictionary. `is_known` stays false for it.
 

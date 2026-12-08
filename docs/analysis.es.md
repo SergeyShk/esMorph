@@ -69,7 +69,7 @@ Los análisis van del más probable al menos probable. `prob` es la parte de un 
 
 ## Diminutivos { #diminutives }
 
-Un diminutivo conserva su propio lema, como en los treebanks: `casitas` es una forma de `casita`. `diminutive_of` da la palabra de la que es diminutivo, tal como la da Wikcionario en la primera acepción de la palabra: `casita` es diminutivo de `casa`, `poquito` de `poco`, `ahorita` de `ahora`. Una palabra cuya primera acepción en Wikcionario es propia no lo tiene, aunque Wikcionario también la tenga como diminutivo: `señorita`, `granito`; una palabra cuya primera acepción es la de un diminutivo lo conserva, aunque los textos la usen sobre todo como palabra propia: `patilla` es diminutivo de `pata`. Lo tienen unos dos mil sustantivos, adjetivos y adverbios del diccionario.
+Un diminutivo conserva su propio lema, como en los treebanks: `casitas` es una forma de `casita`. `diminutive_of` da la palabra de la que es diminutivo, tal como la da Wikcionario en la primera acepción de la palabra: `casita` es diminutivo de `casa`, `poquito` de `poco`, `ahorita` de `ahora`. Una palabra cuya primera acepción en Wikcionario es propia no lo tiene, aunque Wikcionario también la tenga como diminutivo: `señorita`, `granito`; una palabra cuya primera acepción es la de un diminutivo lo conserva, como también el femenino de un diminutivo, aunque los textos la usen sobre todo como palabra propia: `patilla` es diminutivo de `pata`, `muchachita` de `muchacha`. Un adjetivo con la grafía de un sustantivo diminutivo es diminutivo del adjetivo de su palabra: `chiquito` de `chico`. Lo tienen unos dos mil sustantivos, adjetivos y adverbios del diccionario.
 
 === "Código"
 
@@ -183,7 +183,7 @@ Una palabra en minúsculas que ni el diccionario ni las reglas conocen recibe an
 - una palabra con guion se analiza por su última parte de una clase abierta o un numeral: `palestino-israelíes` es una forma de `palestino-israelí`;
 - una palabra con un prefijo conocido se analiza por la palabra del diccionario sin él, de cuatro letras al menos tras un prefijo de tres: `supergallos` es una forma de `supergallo`, `sobreandan` de `sobreandar`;
 - un verbo con clíticos se analiza por su gerundio adivinado, o por su infinitivo adivinado ante `se` o un clítico de tercera persona: `autogenerarse` es `autogenerar` + `se`;
-- cualquier otra palabra se analiza por las formas y la flexión de las palabras del diccionario con las mismas terminaciones de hasta cinco letras, entre las que elige un modelo que lee las letras de la palabra: aprendió de las palabras del diccionario cómo termina una palabra de cada categoría y flexión, y prefiere los rasgos que los treebanks tienen con más frecuencia; una palabra en `-ísimo` es un adjetivo de `Degree=Abs`: `esbeltísima` es una forma de `esbeltísimo`.
+- cualquier otra palabra se analiza por las formas y la flexión de las palabras del diccionario con las mismas terminaciones de hasta cinco letras, entre las que elige un modelo que lee las letras de la palabra: aprendió de las palabras del diccionario cómo termina una palabra de cada categoría y flexión, y prefiere los rasgos que los treebanks tienen con más frecuencia; una palabra en `-ísimo` es un adjetivo de `Degree=Abs`: `esbeltísima` es una forma de `esbeltísimo`; un verbo en `-eír` se conjuga como `reír`, no como `oír`: `prerreír` da `prerrío`.
 
 Una palabra adivinada tiene sus formas, también adivinadas: `forms()` e `inflect()` funcionan como con una palabra del diccionario. `is_known` sigue siendo falso para ella.
 

@@ -517,6 +517,13 @@ def test_finite_forms_with_an_enclitic_without_an_accent(morph, word, lemma, wor
     assert not morph.is_known(word)
 
 
+def test_guessed_verb_in_eir_is_conjugated_as_reir(morph):
+    # Its `e` gives way to `í`, unlike the `o` of `oír`
+    first = morph.analyze("prerreír")[0]
+    assert (first.lemma, first.source) == ("prerreír", "guess")
+    assert first.inflect(Tense="Pres", Person="1", Number="Sing") == "prerrío"
+
+
 def test_guessed_infinitive_in_air_eir_oir_with_clitics(morph):
     # The accent of `-aír`, `-eír`, `-oír` is the infinitive's own, with any clitics; that of `-uír`
     # is a wrong spelling of `-uir`
@@ -1483,6 +1490,12 @@ def test_old_forms_of_verbs(morph, token, lemma, feats):
         ("bacía", "bacía", "NOUN"),
         # A plural is no verb with clitics if its lemma is none: not fresa + les
         ("fresales", "fresal", "NOUN"),
+        # A noun with the spelling of a form of a verb that the treebanks have not
+        ("cabriolas", "cabriola", "NOUN"),
+        # A plural of an infinitive as a noun, which is no form of its verb
+        ("valeres", "valer", "NOUN"),
+        # A form of a verb of the treebanks that only the Spanish edition has
+        ("andaste", "andar", "VERB"),
     ],
 )
 def test_words_of_the_extra_source(morph, token, lemma, pos):
@@ -1510,6 +1523,14 @@ def test_extra_source_takes_the_grammar_of_its_entries(morph):
     # A verb that the English edition has as a spelling of another one gets no forms of its own
     assert not morph.is_known("gubernaba")
     assert not morph.is_known("absentaba")
+    # A noun with the spelling of a form of a verb is none beside a verb that the treebanks have,
+    # and an interjection or a new form of a word of the English edition with it is none at all
+    assert all(a.lemma != "cree" for a in morph.analyze("crees"))
+    assert all(a.pos != "INTJ" for a in morph.analyze("pido"))
+    assert all(a.lemma != "adivino" for a in morph.analyze("devino"))
+    # Nor is a noun with the spelling of a word that is no verb or of a verb without its accent
+    assert {a.lemma for a in morph.analyze("efectos")} == {"efecto"}
+    assert morph.analyze_sentence(["Juan", "abrio", "la", "puerta", "."])[1][0].lemma == "abrir"
 
 
 def test_own_word_is_no_word_of_the_extra_source():
@@ -2735,6 +2756,17 @@ def test_diminutives(morph):
     # A word that is mostly a word of its own, and another word, have none
     words = ("señorita", "granito", "casa")
     assert [morph.analyze(word)[0].diminutive_of for word in words] == [None, None, None]
+    # The feminine that Wiktionary gives as that of a diminutive is one, though it has senses of
+    # its own; an adjective with the spelling of a diminutive noun is one of the adjective of its
+    # word, but not of a noun, and keeps a mark of its own
+    assert {a.diminutive_of for a in morph.analyze("muchachita")} == {"muchacha", "muchacho"}
+    words = ("La", "muchachita", "vivía", "en", "una", "casa", "chiquita", ".")
+    analyses = morph.analyze_sentence(words)
+    assert [analyses[at][0].diminutive_of for at in (1, 6)] == ["muchacha", "chico"]
+    words = ("¡", "Las", "letras", "son", "colorín", ",", "pingajo", "y", "hambre", "!")
+    analysis = morph.analyze_sentence(words)[4][0]
+    assert (analysis.pos, analysis.diminutive_of) == ("ADJ", None)
+    assert morph.analyze("mismitica")[0].diminutive_of == "mismito"
     # The forms of the lexeme and a pickled analysis keep it
     analysis = morph.analyze("casita")[0]
     assert {form.diminutive_of for form in analysis.forms()} == {"casa"}

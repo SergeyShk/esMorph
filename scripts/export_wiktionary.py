@@ -1054,6 +1054,11 @@ def extra_rows(
     table, variants, _, _, old = rows(lambda: eswiktionary.entries(path))
     table, _ = conventions.apply(table, closed)
     spelled = {without_marks(form) for _, _, form, _ in main}
+    # A noun of its own may have the spelling of a form of a verb (`cabriola` of `cabriolar`), not
+    # of an infinitive, which is a noun of itself, or of a word that is no verb, and only as the
+    # verb spells it: `abrio` is `abrió` without its accent
+    other = {without_marks(form) for lemma, pos, form, _ in main if pos != "VERB" or form == lemma}
+    verbal = {form for _, _, form, _ in main if without_marks(form) not in other}
     # A lexeme whose lemma is a spelling of another word is no lexeme of its own
     spellings = {
         (lemma, pos)
@@ -1075,7 +1080,13 @@ def extra_rows(
     found = {
         row
         for row in table - genderless(table)
-        if not (without_marks(row[2]) in spelled or ROMAN.match(row[2]))
+        if not (
+            ROMAN.match(row[2])
+            or (
+                without_marks(row[2]) in spelled
+                and not (row[1] == "NOUN" and row[:2] not in known and row[2] in verbal)
+            )
+        )
         and not any(
             row[2].startswith(host) and CLITICS_AFTER.fullmatch(row[2][len(host) :])
             for host in hosts
@@ -1100,7 +1111,12 @@ def extra_rows(
 
 def diminutive_senses(
     source: Callable[[], Iterable[dict]], only: bool = False
-) -> tuple[dict[tuple[str, str], str], set[tuple[str, str]], set[tuple[str, str]]]:
+) -> tuple[
+    dict[tuple[str, str], str],
+    set[tuple[str, str]],
+    set[tuple[str, str]],
+    dict[tuple[str, str], set[str]],
+]:
     """
     Diminutives of the entries of a snapshot
 
@@ -1118,18 +1134,21 @@ def diminutive_senses(
         only (bool): A diminutive has no other own senses
 
     Returns:
-        tuple[dict[tuple[str, str], str], set[tuple[str, str]], set[tuple[str, str]]]: The words
-        of the diminutives by their word and part of speech, the words and parts of speech with a
-        sense of a diminutive at all, and those with an own sense
+        tuple[dict[tuple[str, str], str], set[tuple[str, str]], set[tuple[str, str]],
+        dict[tuple[str, str], set[str]]]: The words of the diminutives by their word and part of
+        speech, the words and parts of speech with a sense of a diminutive at all, those with an
+        own sense, and the words each is a form of (`muchachita` of `muchachito`)
     """
     first: dict[tuple[str, str], str | None] = {}
     other, diminutives = set(), set()
+    forms: dict[tuple[str, str], set[str]] = {}
     for entry in source():
         word, pos = clean(entry["word"]), PARTS_OF_SPEECH.get(entry["pos"])
         if not word or pos not in DIMINUTIVES:
             continue
         for sense in entry["senses"]:
             tags = set(sense["tags"])
+            forms.setdefault((word, pos), set()).update(map(clean, sense["form_of"]))
             bases = sense["form_of"] if "diminutive" in tags else sense.get("diminutive_of", [])
             if bases:
                 diminutives.add((word, pos))
@@ -1141,11 +1160,14 @@ def diminutive_senses(
                 base = clean(bases[0]) if bases else None
                 first[(word, pos)] = base if base != word else None
     found = {key: base for key, base in first.items() if base and not (only and key in other)}
-    return found, diminutives, set(first)
+    return found, diminutives, set(first), forms
 
 
 def feminine_diminutives(
-    bases: dict[tuple[str, str], str], own: set[tuple[str, str]], table: Iterable[conventions.Row]
+    bases: dict[tuple[str, str], str],
+    own: set[tuple[str, str]],
+    forms: dict[tuple[str, str], set[str]],
+    table: Iterable[conventions.Row],
 ) -> dict[tuple[str, str], str]:
     """
     The words of the feminine nouns of diminutives, which are lemmas of their own (`form_of_rows`)
@@ -1153,12 +1175,14 @@ def feminine_diminutives(
     Arguments:
         bases (dict[tuple[str, str], str]): The words of the diminutives
         own (set[tuple[str, str]]): Words and parts of speech with an own sense in an edition
+        forms (dict[tuple[str, str], set[str]]): The words each word is a form of in an edition
         table (Iterable[conventions.Row]): Rows of the export
 
     Returns:
-        dict[tuple[str, str], str]: The words of the feminines without an own sense, by their
-        lemma and part of speech: the feminine of the word of the masculine if the export has one
-        (`gatita` of `gata`), else that word (`pobrecita` of `pobre`)
+        dict[tuple[str, str], str]: The words of the feminines without an own sense or that are a
+        form of their masculine (`muchachita` of `muchacha`), by their lemma and part of speech:
+        the feminine of the word of the masculine if the export has one (`gatita` of `gata`), else
+        that word (`pobrecita` of `pobre`)
     """
     # The first feminine in the order of letters: a word may have several (`abuela`, `agüela`)
     feminines: dict[tuple[str, str], str] = {}
@@ -1168,7 +1192,8 @@ def feminine_diminutives(
     found = {}
     for (lemma, pos), form in feminines.items():
         key = (form, pos)
-        if pos == "NOUN" and (lemma, pos) in bases and key not in bases and key not in own:
+        free = key not in own or lemma in forms.get(key, ())
+        if pos == "NOUN" and (lemma, pos) in bases and key not in bases and free:
             base = bases[(lemma, pos)]
             found[key] = feminines.get((base, pos), base)
     return found
@@ -1277,13 +1302,20 @@ def export(output: Path) -> int:
             for row in sorted(kinds)
         )
     # The English edition decides for a word it knows as a diminutive
-    bases, english, own = diminutive_senses(lambda: snapshot_entries(path))
-    spanish, _, own_spanish = diminutive_senses(
+    bases, english, own, forms = diminutive_senses(lambda: snapshot_entries(path))
+    spanish, _, own_spanish, _ = diminutive_senses(
         lambda: eswiktionary.entries(output / "raw" / extra_name), only=True
     )
     bases |= {key: base for key, base in spanish.items() if key not in english}
-    bases |= feminine_diminutives(bases, own | own_spanish, kinds)
+    bases |= feminine_diminutives(bases, own | own_spanish, forms, kinds)
     lexemes = {(lemma, pos) for lemma, pos, _, _ in kinds}
+    # An adjective of the spelling of a diminutive is a diminutive of the adjective of its word,
+    # unless it has a mark of its own: it names no thing of its own, as a noun may (`altillo`), so
+    # `chiquito` is of `chico`
+    adjectives = {
+        (word, "ADJ"): base for (word, _), base in bases.items() if (base, "ADJ") in lexemes
+    }
+    bases = adjectives | bases
     with (output / "diminutives.tsv").open("w", encoding="utf-8", newline="\n") as out:
         out.writelines(
             f"{lemma}\t{pos}\t{base}\n"

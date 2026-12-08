@@ -13,7 +13,7 @@ use crate::format::{
 
 /// Parts of speech whose forms guess unknown words: the closed classes are in the dictionary
 const GUESSED: [&str; 4] = ["NOUN", "ADJ", "VERB", "ADV"];
-/// A table of fewer lexemes is more an exception than a sample for guessing
+/// A kind of table of fewer lexemes is more an exception than a sample for guessing
 const MIN_TABLE_LEXEMES: usize = 3;
 /// Names of the features of Universal Dependencies: the universal ones and those of the Spanish
 /// treebanks; a layered feature has one of them before its layer (`Number[psor]`)
@@ -472,9 +472,12 @@ impl Builder {
         let mut paradigms: Interned<Vec<u32>> = Interned::default();
         let mut tables: Interned<(u32, Vec<u32>)> = Interned::default();
         let mut words: BTreeMap<&str, Vec<Listed>> = BTreeMap::new();
-        // Forms of the open classes that may guess unknown words, and the lexemes of every table
+        // Forms of the open classes that may guess unknown words, and the lexemes of every kind of
+        // table: tables that differ only in variants and spoken spellings are of one kind
         let mut samples: Vec<(&str, u32, u64)> = Vec::new();
-        let mut lexemes_of: HashMap<u32, usize> = HashMap::new();
+        let mut kinds: HashMap<Vec<(&str, u32)>, usize> = HashMap::new();
+        let mut kind_of: HashMap<u32, usize> = HashMap::new();
+        let mut lexemes_of_kind: HashMap<usize, usize> = HashMap::new();
         for ((lemma, pos), forms) in &self.lexemes {
             let mut rows = Vec::with_capacity(forms.len() + 1);
             for ((form, feats), info) in forms {
@@ -546,7 +549,17 @@ impl Builder {
             } else {
                 table
             };
-            *lexemes_of.entry(table).or_default() += 1;
+            let plain: Vec<&Row> = (rows.iter())
+                .filter(|row| row.flags & (VARIANT | SPOKEN) == 0)
+                .collect();
+            let stem = common_start(plain.iter().map(|row| row.word));
+            let kind = (plain.iter())
+                .map(|row| (&row.word[stem..], row.flags | u32::from(row.ud)))
+                .collect();
+            let next = kinds.len();
+            let kind = *kinds.entry(kind).or_insert(next);
+            kind_of.insert(table, kind);
+            *lexemes_of_kind.entry(kind).or_default() += 1;
             for (form, row) in rows.iter().enumerate() {
                 if row.flags & (LEMMA_ONLY | VARIANT | SPOKEN | EXTRA) == 0 {
                     let weight = self.tag_frequency(pos, row.feats);
@@ -554,6 +567,9 @@ impl Builder {
                 }
             }
         }
+        let lexemes_of: HashMap<u32, usize> = (kind_of.into_iter())
+            .map(|(table, kind)| (table, lexemes_of_kind[&kind]))
+            .collect();
         let (guesses, guess_records) = guess_index(&samples, &lexemes_of)?;
 
         let alphabet = alphabet(words.keys().copied());
