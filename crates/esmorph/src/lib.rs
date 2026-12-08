@@ -45,7 +45,9 @@ pub use anyseg;
 pub use builder::Builder;
 #[doc(hidden)]
 pub use dictionary::space_entry;
-pub use dictionary::{Analysis, Dictionary, Entry, SENTENCE_CHUNK, Sample, Source, sentence_parts};
+pub use dictionary::{
+    Analysis, Dictionary, Entry, SENTENCE_CHUNK, Sample, Source, sentence_parts, sentence_pieces,
+};
 #[doc(hidden)]
 pub use dictionary::{Fields, GuessCandidate, Split};
 pub use error::Error;

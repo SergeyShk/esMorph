@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 use anyseg::{ConlluWriter, Document, Segmenter, Span, read_conllu};
 
-use crate::dictionary::{PART_GROUP, SENTENCE_PIECE, one_line, set_fields};
-use crate::sentence_parts;
+use crate::dictionary::{PART_GROUP, one_line, set_fields};
+use crate::sentence_pieces;
 use crate::{Analysis, Dictionary, Sample};
 
 const HELP: &str = "\
@@ -1260,13 +1260,13 @@ impl Writer<'_> {
                     .collect()
             })
             .collect();
-        // A sentence by parts of SENTENCE_PIECE tokens, as the fields of the other formats
+        // A sentence by pieces, as the fields of the other formats
         let mut parts: Vec<(&[&str], bool)> = Vec::new();
         let mut counts = Vec::with_capacity(texts.len());
         for texts in &texts {
             let before = parts.len();
-            for range in sentence_parts(texts.len(), SENTENCE_PIECE) {
-                parts.push((&texts[range.clone()], range.start == 0));
+            for (range, start) in sentence_pieces(texts.len()) {
+                parts.push((&texts[range], start));
             }
             counts.push(parts.len() - before);
         }

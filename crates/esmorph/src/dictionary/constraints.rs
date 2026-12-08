@@ -1538,6 +1538,7 @@ fn promote(list: &mut [Analysis], index: usize) {
 
 #[cfg(test)]
 mod tests {
+    use crate::dictionary::SENTENCE_PIECE;
     use crate::dictionary::context::tests::{dictionary, weights};
 
     #[test]
@@ -1553,5 +1554,21 @@ mod tests {
         // Alone the article stays: no verb follows it
         let alone = dictionary.analyze_sentence(&["la", "la"]).unwrap();
         assert_eq!(dictionary.ud_tag(alone[0][0].ud).unwrap().pos(), "DET");
+    }
+
+    #[test]
+    fn rules_by_pieces_of_a_long_sentence() {
+        // As in `annotate`, the last `la` of a piece of SENTENCE_PIECE tokens sees no verb after it
+        let article = "C=DET|Definite=Def|Gender=Fem|Number=Sing|PronType=Art|1";
+        let dictionary = dictionary(Some(weights(&[("P=PRON", 2.0), (article, 3.0)])));
+        let mut words = vec!["vio"; SENTENCE_PIECE - 1];
+        words.extend(["la", "vio", "la"]);
+        let sentence = dictionary.analyze_sentence(&words).unwrap();
+        let last = &sentence[SENTENCE_PIECE - 1][0];
+        assert_eq!(dictionary.ud_tag(last.ud).unwrap().pos(), "DET");
+        let (head, tail) = words.split_at(SENTENCE_PIECE);
+        let mut pieces = dictionary.analyze_sentence_part(head, true).unwrap();
+        pieces.extend(dictionary.analyze_sentence_part(tail, false).unwrap());
+        assert_eq!(sentence, pieces);
     }
 }
