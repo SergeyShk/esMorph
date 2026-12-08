@@ -111,6 +111,9 @@ def test_clitics_after_verb(morph, segmenter):
         ("se", "PRON"),
         ("las", "PRON"),
     ]
+    # A clitic of the first person before an object is a dative
+    document = morph.annotate(segmenter.segment("Devuélvenos el dinero."))
+    assert next(word.feats for word in document.words if word.form == "nos").startswith("Case=Dat")
 
 
 def test_unknown_words(morph, segmenter):

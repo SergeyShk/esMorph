@@ -1410,6 +1410,9 @@ def test_verb_after_a_clitic_is_no_imperative_and_a_participle_no_finite_verb(mo
         ("Me lo dijo .", 0, "Dat"),
         ("Se nos complicó todo .", 1, "Dat"),
         ("Me parece bien .", 0, "Dat"),
+        # A pronoun of the nominative after the verb is its subject, `lo que` an object
+        ("¿ Me entiende usted ?", 1, "Acc"),
+        ("Yo te agradezco mucho lo que haces .", 1, "Dat"),
         # The clitic of an infinitive climbs to the verb before it
         ("Te quiero ayudar .", 0, "Acc"),
         ("Te vengo a buscar .", 0, "Acc"),

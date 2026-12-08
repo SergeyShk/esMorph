@@ -636,14 +636,15 @@ impl Dictionary {
     }
 
     /// The case of a clitic of the first or the second person after a verb in one token and
-    /// whether it is reflexive, by the verb alone: a reflexive accusative with a finite verb it
-    /// agrees with, a dative with a verb of DATIVE_VERBS (`dime`, `decirme`), an accusative with
-    /// another finite verb (`llámame`) and a reflexive accusative with an infinitive or a gerund
-    /// (`dedicarme`)
+    /// whether it is reflexive: a reflexive accusative with a finite verb it agrees with, a dative
+    /// with a verb of DATIVE_VERBS (`dime`, `decirme`) or an `object` after the token
+    /// (`devuélvenos el dinero`, `manifestarme su solidaridad`), an accusative with another finite
+    /// verb (`llámame`) and a reflexive accusative with an infinitive or a gerund (`dedicarme`)
     pub(crate) fn enclitic_case(
         &self,
         clitic: &str,
         host: &Analysis,
+        object: &dyn Fn() -> bool,
     ) -> Option<(&'static str, bool)> {
         let &(_, person, number) =
             (PERSONAL_CLITICS.iter()).find(|(form, _, _)| *form == clitic)?;
@@ -653,7 +654,11 @@ impl Dictionary {
         let finite = self.has(host, "VerbForm", "Fin");
         let agrees = self.has(host, "Person", person) && self.has(host, "Number", number);
         Some(
-            match (finite, agrees, DATIVE_VERBS.contains(&host.lemma.as_str())) {
+            match (
+                finite,
+                agrees,
+                DATIVE_VERBS.contains(&host.lemma.as_str()) || object(),
+            ) {
                 (true, true, _) => ("Acc", true),
                 (_, _, true) => ("Dat", false),
                 (true, false, false) => ("Acc", false),
@@ -667,14 +672,23 @@ impl Dictionary {
         self.has(analysis, "Case", case) && self.has(analysis, "Reflex", "Yes") == reflexive
     }
 
-    /// Whether a verb has an object after it, past adverbs: a noun phrase, a clause or an
-    /// infinitive (`dio el libro`, `dio buenos consejos`, `dijo que`, `preguntó cómo`, `permitió
-    /// entrar`)
-    fn object_after(&self, lower: &[String], sentence: &[Vec<Analysis>], verb: usize) -> bool {
+    /// Whether a verb has an object after it, past adverbs and a pronoun of the nominative, its
+    /// subject: a noun phrase, `lo que`, a clause or an infinitive (`dio el libro`, `dio buenos
+    /// consejos`, `agradezco lo que haces`, `dijo que`, `preguntó cómo`, `permitió entrar`, `me
+    /// trae usted el libro`), not `me mira usted`
+    pub(crate) fn object_after(
+        &self,
+        lower: &[String],
+        sentence: &[Vec<Analysis>],
+        verb: usize,
+    ) -> bool {
+        let subject =
+            |at: usize| (sentence[at].first()).is_some_and(|top| self.has(top, "Case", "Nom"));
         let next = (verb + 1..sentence.len())
             .find(|&next| {
-                self.top_pos(sentence, next) != "ADV"
-                    || OBJECT_CLAUSE.contains(&lower[next].as_str())
+                (self.top_pos(sentence, next) != "ADV"
+                    || OBJECT_CLAUSE.contains(&lower[next].as_str()))
+                    && !subject(next)
             })
             .unwrap_or(sentence.len());
         if next == sentence.len() {
@@ -688,7 +702,9 @@ impl Dictionary {
         };
         OBJECT_CLAUSE.contains(&lower[next].as_str())
             || matches!(pos, "DET" | "NOUN" | "PROPN" | "NUM")
-            || (pos == "PRON" && !clitics::is_clitic(&lower[next]))
+            || (pos == "PRON"
+                && (!clitics::is_clitic(&lower[next])
+                    || lower.get(next + 1).is_some_and(|word| word == "que")))
             || (pos == "ADJ" && noun_after_adjectives())
             || self.top_verb_form(sentence, next, "Inf")
     }
