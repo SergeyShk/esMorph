@@ -168,6 +168,7 @@ def test_colloquial_spelling_is_only_for_unknown_lowercase_words(morph):
     [
         ("na", "nada", "nada", "PRON"),
         ("er", "el", "el", "DET"),
+        ("der", "del", "de", "ADP"),
         ("güeno", "bueno", "buen", "ADJ"),
         ("tié", "tiene", "tener", "VERB"),
         ("güevos", "huevos", "huevo", "NOUN"),
@@ -918,11 +919,11 @@ def test_abbreviations_that_gave_their_period_to_the_sentence(morph):
         return morph.analyze_sentence(words.split())[at][0]
 
     # Only before punctuation, as the dictionary spells it and of two letters or more: `etc ,`,
-    # but `der cortijo`, `clas` is no `clás.`, `con s ,` no `s.`
+    # but `de gro negro`, `clas` is no `clás.`, `con s ,` no `s.`
     hab = analysis("Tiene 300 hab .", 2)
     assert (hab.lemma, hab.feats.get("Abbr")) == ("habitante", "Yes")
     assert analysis("Libros , cuadernos , etc , todo .", 4).lemma == "etc."
-    assert "Abbr" not in analysis("Era der cortijo .", 1).feats
+    assert "Abbr" not in analysis("Se puso su vestido de gro negro .", 5).feats
     assert all(a.feats.get("Abbr") is None for a in morph.analyze("clas"))
     assert "Abbr" not in analysis("Yo tenía un facón con s , que era de plata .", 5).feats
     # ... and when its first analysis is one of the abbreviation (`Uds .`), not of another word:
@@ -2171,13 +2172,22 @@ def test_a_verb_with_clitics_inflects_as_its_verb(morph):
 
 
 def test_forms_of_an_abbreviation_read_by_its_word_have_the_period(morph):
-    page = morph.analyze("pág.")[0]
+    page, of_word = morph.analyze("pág.")[:2]
     assert [(form.word, form.feats.get("Abbr")) for form in page.forms()] == [
         ("pág.", "Yes"),
         ("págs.", "Yes"),
     ]
     assert page.inflect(Number="Plur") == "págs."
     assert page.inflect(Abbr="Yes", Number="Plur") == "págs."
+    # ... and so do the forms of such a form; a form with a period keeps it
+    assert [form.word for form in page.forms()[1].forms()] == ["pág.", "págs."]
+    month = morph.analyze("abril.")[0]
+    assert [form.word for form in month.forms()] == ["abril.", "abriles.", "ab.", "abr."]
+    # As a variant of a full word only the abbreviation has the period
+    assert of_word.lemma == "página"
+    assert [form.word for form in of_word.forms()] == ["página", "páginas", "p.", "pág."]
+    assert of_word.inflect(Number="Plur") == "páginas"
+    assert of_word.inflect() == "pág."
 
 
 def test_inflect_errors(morph):
