@@ -187,6 +187,15 @@ impl RuleTags {
         })
     }
 
+    /// The tag of a name, of an acronym or not
+    pub fn name(&self, acronym: bool) -> u16 {
+        if acronym {
+            self.abbreviated_name
+        } else {
+            self.name
+        }
+    }
+
     /// The tag of an analysis of `token` by `rule`: a noun or a name has `Abbr=Yes` when the
     /// token is an abbreviation, and the name of a Roman numeral none (`XXI`)
     pub fn number(&self, rule: Rule, token: &str) -> u16 {
@@ -280,12 +289,14 @@ pub(crate) fn rules(token: &str) -> Vec<(String, Rule, f64)> {
         return vec![(token.to_owned(), Rule::Name, 1.0)];
     }
     // An address is a symbol (`www.aeat.es`, `#hola`), a Roman numeral may be in lower case
-    // (`xii`), and an abbreviation with a period and a letter are nouns (`fig.`, `b`)
+    // (`xii`), and an abbreviation with a period, one that gave its last period to the end of the
+    // sentence and a letter are nouns (`fig.`, `p.m`, `b`)
     let rule = if address(token) {
         Rule::Symbol
     } else if token.len() > 1 && roman(&token.to_uppercase()) {
         Rule::Roman
     } else if abbreviation(token)
+        || inner_periods(token)
         || (token.chars().count() == 1 && token.chars().all(char::is_lowercase))
     {
         Rule::Noun
@@ -313,15 +324,23 @@ fn address(token: &str) -> bool {
 }
 
 /// Whether a token is written as an abbreviation: letters and periods with a period or an ordinal
-/// indicator after one last (`fig.`, `W.`, `EE.UU.`, `D.ª`) or capitals of an acronym (`DNI`, `PSOE`)
+/// indicator last (`fig.`, `W.`, `EE.UU.`, `D.ª`, `Mª`) or capitals of an acronym, also with the
+/// `s` of its plural (`DNI`, `PSOE`, `ONGs`)
 pub(crate) fn abbreviated(token: &str) -> bool {
-    let letters = token.chars().filter(|c| c.is_alphabetic()).count();
-    let dotted = (token.ends_with('.') || (token.ends_with(['ª', 'º']) && token.contains('.')))
-        && letters > 0
-        && (token.chars()).all(|c| c.is_alphabetic() || matches!(c, '.' | 'ª' | 'º'));
-    let capitals = (2..=SHORT_CAPS).contains(&letters)
-        && (token.chars()).all(|c| c.is_alphabetic() && c.is_uppercase());
+    let dotted = token.ends_with(['.', 'ª', 'º'])
+        && (token.chars()).any(char::is_alphabetic)
+        && (token.chars()).all(|c| c.is_alphabetic() || c == '.');
+    let capitals =
+        capitals(token).is_some_and(|stem| (2..=SHORT_CAPS).contains(&stem.chars().count()));
     dotted || capitals || inner_periods(token)
+}
+
+/// The capitals of a token in capitals, without the `s` of a plural after them: `ONG` of `ONGs`
+pub(crate) fn capitals(token: &str) -> Option<&str> {
+    let stem = token.strip_suffix('s').unwrap_or(token);
+    (stem.chars())
+        .all(|c| c.is_alphabetic() && c.is_uppercase())
+        .then_some(stem)
 }
 
 /// Whether a token is an abbreviation whose last period the segmenter took for the end of a
@@ -667,10 +686,10 @@ mod tests {
 
     #[test]
     fn abbreviations_by_spelling() {
-        for token in ["fig.", "W.", "EE.UU.", "D.ª", "DNI", "PSOE"] {
+        for token in ["fig.", "W.", "EE.UU.", "D.ª", "Mª", "DNI", "PSOE", "ONGs"] {
             assert!(abbreviated(token), "{token}");
         }
-        for token in ["casa", "Josep", "CiU", "UNESCO", "TV-3", ".", "b"] {
+        for token in ["casa", "Josep", "CiU", "UNESCO", "TV-3", ".", "b", "Ns"] {
             assert!(!abbreviated(token), "{token}");
         }
     }
@@ -692,12 +711,12 @@ mod tests {
         }
         // With a capital letter it is a name
         assert_eq!(kinds("#Hola"), [("#Hola".into(), Rule::Name)]);
-        for word in ["fig.", "p.ej.", "b"] {
+        for word in ["fig.", "p.ej.", "p.m", "b"] {
             assert_eq!(kinds(word), [(word.into(), Rule::Noun)], "{word}");
         }
         assert_eq!(kinds("xii"), [("xii".into(), Rule::Roman)]);
         // A character of a script without case is no lowercase letter
-        for word in ["casa", "a.b", "@", "#", "円", "が"] {
+        for word in ["casa", "@", "#", "円", "が"] {
             assert!(
                 !kinds(word)
                     .iter()

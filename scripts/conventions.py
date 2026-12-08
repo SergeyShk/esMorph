@@ -18,6 +18,7 @@ Row = tuple[str, str, str, str]
 CLOSED_CLASSES = Path(__file__).resolve().parents[1] / "data" / "closed-classes.tsv"
 UNITS = Path(__file__).resolve().parents[1] / "data" / "units.tsv"
 SPELLINGS = Path(__file__).resolve().parents[1] / "data" / "spellings.tsv"
+ABBREVIATIONS = Path(__file__).resolve().parents[1] / "data" / "abbreviations.tsv"
 # What the table answers for alone: a word of such a class out of the table with an analysis of
 # another class is no such word, as `hace` is no preposition
 CLOSED = {"ADP", "CCONJ", "DET", "PART", "PRON", "SCONJ"}
@@ -30,7 +31,7 @@ INFINITIVE = re.compile(r"[aeiíoó]r$")
 
 def closed_classes(path: Path = CLOSED_CLASSES) -> set[Row]:
     """
-    Rows of a table: of closed classes or of units
+    Rows of a table: of closed classes, of units or of abbreviations
 
     Arguments:
         path (Path): File of the table

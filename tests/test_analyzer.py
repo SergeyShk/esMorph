@@ -168,6 +168,7 @@ def test_colloquial_spelling_is_only_for_unknown_lowercase_words(morph):
     [
         ("na", "nada", "nada", "PRON"),
         ("er", "el", "el", "DET"),
+        ("der", "del", "de", "ADP"),
         ("güeno", "bueno", "buen", "ADJ"),
         ("tié", "tiene", "tener", "VERB"),
         ("güevos", "huevos", "huevo", "NOUN"),
@@ -196,6 +197,22 @@ def test_spoken_spelling_has_the_analyses_of_the_standard_word(morph, token, wor
     # It is the analysis of the standard word, whose forms and inflection have no such spelling
     assert analysis in morph.analyze(word)
     assert token not in {form.word for form in analysis.forms()}
+
+
+def test_spoken_spelling_of_a_contraction_in_a_name_is_one_word(morph):
+    # `der` between `van` or `von` and a name is a word of the name
+    for text, at in [
+        ("Ursula von der Leyen preside la Comisión .", 2),
+        ("Edwin van der Sar paró el penalti .", 2),
+    ]:
+        assert all(len(a.words) == 1 for a in morph.analyze_sentence(text.split())[at]), text
+    # ... but not before a name alone or after the verb `van`, and `del` stays a contraction
+    for text, at in [
+        ("Ese es el dinero der Banco .", 4),
+        ("Se van der pueblo .", 2),
+        ("Se van del Real Madrid .", 2),
+    ]:
+        assert morph.analyze_sentence(text.split())[at][0].words == ("de", "el"), text
 
 
 def test_spoken_spelling_keeps_other_words(morph):
@@ -872,6 +889,73 @@ def test_abbreviations(morph):
         assert summary(morph, token) == [(token, token, "PROPN", {"Abbr": "Yes"}, "rule")], token
 
 
+def test_abbreviations_of_the_table_of_well_known_ones(morph):
+    for word, lemma in [
+        ("Sres.", "señor"),
+        ("Lcdo.", "licenciado"),
+        ("Dña.", "doña"),
+        ("Hna.", "hermana"),
+        ("Prof.ª", "profesora"),
+        ("aprox.", "aproximadamente"),
+        ("excmo.", "excelentísimo"),
+    ]:
+        assert lemma in lemmas(morph, word), word
+
+
+def test_abbreviations_with_an_ordinal_indicator_without_the_period(morph):
+    # ... or with a degree sign for it
+    for word, lemma in [("nº", "número"), ("n°", "número"), ("Mª", "María")]:
+        analyses = morph.analyze(word)
+        assert lemma in {a.lemma for a in analyses}, word
+        assert all(a.feats.get("Abbr") == "Yes" for a in analyses), word
+
+
+def test_acronyms_in_roman_letters_and_in_the_plural(morph):
+    # An acronym in Roman letters is one if the dictionary has it as one (`CD`, but `MI`), the `s`
+    # of a plural keeps it one; a title in capitals is none (`DON` of the stage directions)
+    for word in ["CD", "ONGs", "CDs"]:
+        assert all(a.feats.get("Abbr") == "Yes" for a in morph.analyze(word)), word
+    for word in ["MI", "DON", "DOÑA"]:
+        assert all("Abbr" not in a.feats for a in morph.analyze(word)), word
+    # A symbol with a period is an abbreviation like a noun
+    assert {a.pos for a in morph.analyze("kg.") if a.feats.get("Abbr") == "Yes"} >= {"SYM"}
+
+
+def test_capitalized_abbreviation_of_a_word_without_the_period(morph):
+    # A capitalized abbreviation is the noun of its word as a lowercase one, but not in capitals
+    # and not of a word of the dictionary that is no noun
+    assert "página" in lemmas(morph, "Pág.")
+    assert "bro" not in lemmas(morph, "BROS.")
+    words = ["Biblioteca", "Nacional", "Rusa", "(", "Gr.", "537", ")"]
+    assert morph.analyze_sentence(words)[4][0].lemma == "Gr."
+
+
+def test_abbreviations_that_gave_their_period_to_the_sentence(morph):
+    def analysis(words, at):
+        return morph.analyze_sentence(words.split())[at][0]
+
+    # Only before punctuation, as the dictionary spells it and of two letters or more: `etc ,`,
+    # but `de gro negro`, `clas` is no `clás.`, `con s ,` no `s.`
+    hab = analysis("Tiene 300 hab .", 2)
+    assert (hab.lemma, hab.feats.get("Abbr")) == ("habitante", "Yes")
+    assert analysis("Libros , cuadernos , etc , todo .", 4).lemma == "etc."
+    assert "Abbr" not in analysis("Se puso su vestido de gro negro .", 5).feats
+    assert all(a.feats.get("Abbr") is None for a in morph.analyze("clas"))
+    assert "Abbr" not in analysis("Yo tenía un facón con s , que era de plata .", 5).feats
+    # ... and when its first analysis is one of the abbreviation (`Uds .`), not of another word:
+    # `al mar .` is no `mar.` of `marzo`
+    assert "Abbr" not in analysis("Se fue al mar .", 3).feats
+    # A letter after an initial, with the analyses of its own if it has none with a period; a sign
+    # is no letter
+    assert analysis("Nació en el 44 a. C .", 5).feats == {"Abbr": "Yes"}
+    assert analysis("Son las 5 p. m .", 4).feats.get("Abbr") == "Yes"
+    assert analysis("— Váyase V. á ...", 3).lemma == "a"
+    assert analysis("¿ No baila V. ?", 4).lemma == "?"
+    # One that the dictionary has not, with periods inside, is a noun of the rules
+    pm = analysis("Son las 8 p.m .", 3)
+    assert (pm.pos, pm.feats) == ("NOUN", {"Abbr": "Yes"})
+
+
 def test_names_have_no_features(morph):
     names = [a for a in morph.analyze("madrid") if a.pos == "PROPN"]
     assert names and all(a.feats == {} for a in names)
@@ -1132,6 +1216,18 @@ def test_analyze_sentence(morph):
         ("Fr. Luis de León escribió .", 0, ("fray", "NOUN")),
         ("El Excmo. Sr. Presidente llegó .", 2, ("señor", "NOUN")),
         ("EL SR. GARCÍA LLEGÓ AYER .", 1, ("señor", "NOUN")),
+        # ... and so is a title without a name, in the plural, out of Wiktionary, with an ordinal
+        # indicator without the period and lowercase
+        ("El Sr. de Santorcaz llegó .", 1, ("señor", "NOUN")),
+        ("Los Sres. Pérez llegaron .", 1, ("señor", "NOUN")),
+        ("Habló el Lic. Pérez .", 2, ("licenciado", "NOUN")),
+        ("Llegó Dª María .", 1, ("doña", "NOUN")),
+        ("Vino el sr. de la casa .", 2, ("señor", "NOUN")),
+        # `V.` is `usted`, but an initial after an initial; `Uds` before the period of the sentence
+        # is `Uds.`
+        ("Bese V. Md. la mano .", 1, ("tú", "PRON")),
+        ("estas letras : E. T. E. L. S. N. V. D. D. R. Por las cuales letras", 9, ("V.", "PROPN")),
+        ("Lo dijeron Uds .", 2, ("tú", "PRON")),
         # ... but no abbreviation of a word that is no title
         ("Sugiere el Ing. Germán González .", 2, ("Ing.", "PROPN")),
         ("Ver Cap. II .", 1, ("Cap.", "PROPN")),
@@ -2091,6 +2187,25 @@ def test_a_verb_with_clitics_inflects_as_its_verb(morph):
     assert token.inflect(Number="Plur") == "dad"
 
 
+def test_forms_of_an_abbreviation_read_by_its_word_have_the_period(morph):
+    page, of_word = morph.analyze("pág.")[:2]
+    assert [(form.word, form.feats.get("Abbr")) for form in page.forms()] == [
+        ("pág.", "Yes"),
+        ("págs.", "Yes"),
+    ]
+    assert page.inflect(Number="Plur") == "págs."
+    assert page.inflect(Abbr="Yes", Number="Plur") == "págs."
+    # ... and so do the forms of such a form; a form with a period keeps it
+    assert [form.word for form in page.forms()[1].forms()] == ["pág.", "págs."]
+    month = morph.analyze("abril.")[0]
+    assert [form.word for form in month.forms()] == ["abril.", "abriles.", "ab.", "abr."]
+    # As a variant of a full word only the abbreviation has the period
+    assert of_word.lemma == "página"
+    assert [form.word for form in of_word.forms()] == ["página", "páginas", "p.", "pág."]
+    assert of_word.inflect(Number="Plur") == "páginas"
+    assert of_word.inflect() == "pág."
+
+
 def test_inflect_errors(morph):
     gato = morph.analyze("gato")[0]
     with pytest.raises(esmorph.FormNotFoundError, match="'gato' has no form Tense=Past"):
@@ -2310,8 +2425,8 @@ def test_forms_of_entries_have_the_gender_of_their_noun(morph):
 def test_names(morph):
     for token in ["Josep", "EUiA", "TV-3", "Macapagal-Arroyo"]:
         assert summary(morph, token) == [(token, token, "PROPN", {}, "rule")], token
-    # An initial and an acronym are abbreviations
-    for token in ["W.", "XYZ"]:
+    # An initial and an acronym are abbreviations, an initial is no letter of the dictionary (`r`)
+    for token in ["W.", "R.", "XYZ"]:
         assert summary(morph, token) == [(token, token, "PROPN", {"Abbr": "Yes"}, "rule")], token
     assert morph.lemmatize(["Clinton", "clinton"]) == ["Clinton", "clinton"]
     # The rules give analyses, not words of the dictionary
