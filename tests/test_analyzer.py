@@ -1418,6 +1418,12 @@ def test_verb_after_a_clitic_is_no_imperative_and_a_participle_no_finite_verb(mo
         ("Te vengo a buscar .", 0, "Acc"),
         ("Te quiero decir algo .", 0, "Dat"),
         ("Te habrá dicho el coronel mi respuesta .", 0, "Dat"),
+        # ... past a subject after the auxiliary; a pronoun of a preposition is no object
+        ("Te estaba yo preparando la ropa .", 0, "Dat"),
+        ("¿ Me quieres tú engañar ?", 1, "Acc"),
+        ("¿ Qué nos va usted a dar ?", 2, "Dat"),
+        ("¿ Me vas tú a engañar ?", 1, "Acc"),
+        ("Te llevo conmigo .", 0, "Acc"),
     ],
 )
 def test_case_of_clitics_by_the_verb(morph, words, at, case):

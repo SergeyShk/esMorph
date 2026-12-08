@@ -327,6 +327,12 @@ impl Dictionary {
             .map_or("", |analysis| self.pos(analysis))
     }
 
+    /// Whether the first analysis of a word is a pronoun of the nominative, a subject: `usted`
+    fn nominative(&self, sentence: &[Vec<Analysis>], at: usize) -> bool {
+        (sentence.get(at).and_then(|list| list.first()))
+            .is_some_and(|analysis| self.has(analysis, "Case", "Nom"))
+    }
+
     /// Whether the first analysis of a word is a verb form with a value of `VerbForm`
     fn top_verb_form(&self, sentence: &[Vec<Analysis>], at: usize, form: &str) -> bool {
         sentence
@@ -564,26 +570,28 @@ impl Dictionary {
         if self.has(top, "Reflex", "Yes") && agrees {
             return None;
         }
-        // ... and the verb whose infinitive the clitic climbed from: `te quiero ayudar`, `te vengo
-        // a buscar`, while `te quiero decir algo` is `decir`
+        // ... and the verb whose infinitive the clitic climbed from, past a subject after the
+        // auxiliary: `te quiero ayudar`, `te vengo a buscar`, `te estaba yo preparando la ropa`,
+        // while `te quiero decir algo` is `decir`
         let mut main = host;
         loop {
             let infinitive = |at: usize| self.top_verb_form(sentence, at, "Inf");
             let lemma = sentence[main].first()?.lemma.as_str();
+            let next = main + 1 + usize::from(self.nominative(sentence, main + 1));
             let auxiliary = self.top_pos(sentence, main) == "AUX"
                 && ["Part", "Ger", "Inf"]
                     .iter()
-                    .any(|form| self.top_verb_form(sentence, main + 1, form));
+                    .any(|form| self.top_verb_form(sentence, next, form));
             let before_infinitive = BEFORE_INFINITIVE.contains(&lemma)
                 && !DATIVE_VERBS.contains(&lemma)
-                && infinitive(main + 1);
+                && infinitive(next);
             if auxiliary || before_infinitive {
-                main += 1;
+                main = next;
             } else if matches!(lemma, "ir" | "venir" | "volver")
-                && lower.get(main + 1).is_some_and(|word| word == "a")
-                && infinitive(main + 2)
+                && lower.get(next).is_some_and(|word| word == "a")
+                && infinitive(next + 1)
             {
-                main += 2;
+                main = next + 1;
             } else {
                 break;
             }
@@ -675,20 +683,19 @@ impl Dictionary {
     /// Whether a verb has an object after it, past adverbs and a pronoun of the nominative, its
     /// subject: a noun phrase, `lo que`, a clause or an infinitive (`dio el libro`, `dio buenos
     /// consejos`, `agradezco lo que haces`, `dijo que`, `preguntó cómo`, `permitió entrar`, `me
-    /// trae usted el libro`), not `me mira usted`
+    /// trae usted el libro`), not `me mira usted` or a pronoun of a preposition (`llévame
+    /// contigo`)
     pub(crate) fn object_after(
         &self,
         lower: &[String],
         sentence: &[Vec<Analysis>],
         verb: usize,
     ) -> bool {
-        let subject =
-            |at: usize| (sentence[at].first()).is_some_and(|top| self.has(top, "Case", "Nom"));
         let next = (verb + 1..sentence.len())
             .find(|&next| {
                 (self.top_pos(sentence, next) != "ADV"
                     || OBJECT_CLAUSE.contains(&lower[next].as_str()))
-                    && !subject(next)
+                    && !self.nominative(sentence, next)
             })
             .unwrap_or(sentence.len());
         if next == sentence.len() {
@@ -703,6 +710,7 @@ impl Dictionary {
         OBJECT_CLAUSE.contains(&lower[next].as_str())
             || matches!(pos, "DET" | "NOUN" | "PROPN" | "NUM")
             || (pos == "PRON"
+                && !(sentence[next].first()).is_some_and(|top| self.has(top, "PrepCase", "Pre"))
                 && (!clitics::is_clitic(&lower[next])
                     || lower.get(next + 1).is_some_and(|word| word == "que")))
             || (pos == "ADJ" && noun_after_adjectives())
