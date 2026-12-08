@@ -1055,7 +1055,7 @@ def extra_rows(
     table, _ = conventions.apply(table, closed)
     spelled = {without_marks(form) for _, _, form, _ in main}
     # A noun of its own may have the spelling of a form of a verb (`cabriola` of `cabriolar`), not
-    # of an infinitive, which is a noun of itself, or of a word of another part of speech
+    # of an infinitive, which is a noun of itself, or of a word that is no verb
     verbal = spelled - {
         without_marks(form) for lemma, pos, form, _ in main if pos != "VERB" or form == lemma
     }
