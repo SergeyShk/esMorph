@@ -1055,10 +1055,10 @@ def extra_rows(
     table, _ = conventions.apply(table, closed)
     spelled = {without_marks(form) for _, _, form, _ in main}
     # A noun of its own may have the spelling of a form of a verb (`cabriola` of `cabriolar`), not
-    # of an infinitive, which is a noun of itself, or of a word that is no verb
-    verbal = spelled - {
-        without_marks(form) for lemma, pos, form, _ in main if pos != "VERB" or form == lemma
-    }
+    # of an infinitive, which is a noun of itself, or of a word that is no verb, and only as the
+    # verb spells it: `abrio` is `abrió` without its accent
+    other = {without_marks(form) for lemma, pos, form, _ in main if pos != "VERB" or form == lemma}
+    verbal = {form for _, _, form, _ in main if without_marks(form) not in other}
     # A lexeme whose lemma is a spelling of another word is no lexeme of its own
     spellings = {
         (lemma, pos)
@@ -1084,9 +1084,7 @@ def extra_rows(
             ROMAN.match(row[2])
             or (
                 without_marks(row[2]) in spelled
-                and not (
-                    row[1] == "NOUN" and row[:2] not in known and without_marks(row[2]) in verbal
-                )
+                and not (row[1] == "NOUN" and row[:2] not in known and row[2] in verbal)
             )
         )
         and not any(

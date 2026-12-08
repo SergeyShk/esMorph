@@ -69,7 +69,7 @@ Analyses go from the most probable to the least. `prob` is the share of an analy
 
 ## Diminutives { #diminutives }
 
-A diminutive keeps its own lemma, as in the treebanks: `casitas` is a form of `casita`. `diminutive_of` gives the word it is a diminutive of, as Wiktionary gives it in the first sense of the word: `casita` is a diminutive of `casa`, `poquito` of `poco`, `ahorita` of `ahora`. A word whose first sense in Wiktionary is its own has none, though Wiktionary also has it as a diminutive: `señorita`, `granito`; a word whose first sense is a diminutive keeps it, and so does the feminine of a diminutive, even if texts mostly use it as a word of its own: `patilla` is a diminutive of `pata`, `muchachita` of `muchacha`. An adjective with the spelling of a diminutive noun is a diminutive too: `chiquito` of `chico`. About two thousand nouns, adjectives and adverbs of the dictionary have it.
+A diminutive keeps its own lemma, as in the treebanks: `casitas` is a form of `casita`. `diminutive_of` gives the word it is a diminutive of, as Wiktionary gives it in the first sense of the word: `casita` is a diminutive of `casa`, `poquito` of `poco`, `ahorita` of `ahora`. A word whose first sense in Wiktionary is its own has none, though Wiktionary also has it as a diminutive: `señorita`, `granito`; a word whose first sense is a diminutive keeps it, and so does the feminine of a diminutive, even if texts mostly use it as a word of its own: `patilla` is a diminutive of `pata`, `muchachita` of `muchacha`. An adjective with the spelling of a diminutive noun is a diminutive of the adjective of its word: `chiquito` of `chico`. About two thousand nouns, adjectives and adverbs of the dictionary have it.
 
 === "Code"
 

@@ -1528,8 +1528,9 @@ def test_extra_source_takes_the_grammar_of_its_entries(morph):
     assert all(a.lemma != "cree" for a in morph.analyze("crees"))
     assert all(a.pos != "INTJ" for a in morph.analyze("pido"))
     assert all(a.lemma != "adivino" for a in morph.analyze("devino"))
-    # Nor is a noun with the spelling of a word that is no verb
+    # Nor is a noun with the spelling of a word that is no verb or of a verb without its accent
     assert {a.lemma for a in morph.analyze("efectos")} == {"efecto"}
+    assert morph.analyze_sentence(["Juan", "abrio", "la", "puerta", "."])[1][0].lemma == "abrir"
 
 
 def test_own_word_is_no_word_of_the_extra_source():
