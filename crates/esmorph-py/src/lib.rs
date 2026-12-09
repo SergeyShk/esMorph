@@ -67,8 +67,6 @@ fn kept_words(document: &Bound<'_, PyAny>, count: usize) -> PyResult<Vec<bool>> 
 /// How many words `analyze_many` and `lemmatize` read and analyze at a time without the GIL: the
 /// input is not copied whole, and Ctrl+C is checked between the chunks
 const CHUNK: usize = 8192;
-// A piece of CHUNK tokens of a sentence is a whole number of the parts the context model analyzes
-const _: () = assert!(CHUNK.is_multiple_of(esmorph::SENTENCE_CHUNK));
 /// `errno` of an invalid argument, the same on POSIX and in the C runtime of Windows
 const EINVAL: i32 = 22;
 
@@ -1281,12 +1279,11 @@ impl Analyzer {
             (this.dictionary.analyze_sentence::<&str>(&[]))
                 .map_err(|err| PyValueError::new_err(err.to_string()))?;
         }
-        // Pieces of about CHUNK tokens by the parts the model analyzes: Ctrl+C is checked between
-        // them
-        for (number, range) in esmorph::sentence_parts(texts.len(), CHUNK).enumerate() {
+        // By the pieces of the rules after the model: Ctrl+C is checked between them
+        for (range, start) in esmorph::sentence_pieces(texts.len()) {
             let piece = &texts[range];
             let sentence = py
-                .detach(|| this.dictionary.analyze_sentence_part(piece, number == 0))
+                .detach(|| this.dictionary.analyze_sentence_part(piece, start))
                 .map_err(|err| PyValueError::new_err(err.to_string()))?;
             for analyses in sentence {
                 let list = PyList::new(py, this.convert(py, &handle, analyses)?)?;
@@ -1400,12 +1397,11 @@ impl Analyzer {
         }
         bounds.push(tokens.len());
         bounds.dedup();
-        // Sentences by pieces of about CHUNK tokens by the parts the model analyzes, and whether a
-        // piece starts its sentence
+        // Sentences by the pieces of the rules after the model, and whether a piece starts its
+        // sentence
         let mut pieces: Vec<(Range<usize>, bool)> = Vec::new();
         for sentence in bounds.windows(2) {
-            for range in esmorph::sentence_parts(sentence[1] - sentence[0], CHUNK) {
-                let start = range.start == 0;
+            for (range, start) in esmorph::sentence_pieces(sentence[1] - sentence[0]) {
                 pieces.push((sentence[0] + range.start..sentence[0] + range.end, start));
             }
         }

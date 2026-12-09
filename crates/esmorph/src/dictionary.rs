@@ -39,10 +39,11 @@ pub(crate) use paradigm::Model as ParadigmModel;
 #[cfg(any(test, feature = "build"))]
 pub(crate) use paradigm::sources as paradigm_sources;
 
+use annotate::SENTENCE_PIECE;
 #[doc(hidden)]
 pub use annotate::{Fields, Split, space_entry};
 #[cfg(feature = "cli")]
-pub(crate) use annotate::{PART_GROUP, SENTENCE_PIECE, one_line, set_fields};
+pub(crate) use annotate::{PART_GROUP, one_line, set_fields};
 #[doc(hidden)]
 pub use guess::GuessCandidate;
 pub use own::Sample;
@@ -1024,7 +1025,8 @@ impl Dictionary {
     /// of the model kept. The model and the rules read an older or colloquial spelling as the word
     /// it stands for (`fué` as `fue`). The tokens are those of one sentence in order, as `analyze` takes them (`del`, `dámelo`);
     /// a sentence of one token is analyzed as `analyze`, one longer than `SENTENCE_CHUNK` tokens
-    /// by parts of about `SENTENCE_CHUNK` ([`sentence_parts`]). The model is read on the first call
+    /// by parts of about `SENTENCE_CHUNK` ([`sentence_parts`]), and the rules see pieces of up to
+    /// 8192 tokens, as in `annotate`. The model is read on the first call
     ///
     /// ```
     /// # #[cfg(feature = "bundled")] {
@@ -1044,7 +1046,11 @@ impl Dictionary {
         &self,
         words: &[S],
     ) -> Result<Vec<Vec<Analysis>>, Error> {
-        self.analyze_sentence_part(words, true)
+        let parts: Vec<(&[S], bool)> = (sentence_pieces(words.len()))
+            .map(|(range, start)| (&words[range], start))
+            .collect();
+        let parts = self.analyze_sentence_parts(&parts)?;
+        Ok(parts.into_iter().flatten().collect())
     }
 
     /// `analyze_sentence` of a part of a sentence, `start` - whether the part starts it: the pieces
@@ -2458,6 +2464,17 @@ fn walk(fst: &fst::raw::Fst<Slice>) -> bool {
 /// Length of a part of a sentence in `Dictionary::analyze_sentence`: the model analyzes a long
 /// sentence by parts, so its memory does not grow with the input
 pub const SENTENCE_CHUNK: usize = 256;
+
+/// Pieces of a sentence of `len` tokens that the rules after the model see at a time in every
+/// analysis in context, by [`sentence_parts`] of 8192 tokens, and whether a piece starts the
+/// sentence
+#[doc(hidden)]
+pub fn sentence_pieces(len: usize) -> impl Iterator<Item = (Range<usize>, bool)> {
+    sentence_parts(len, SENTENCE_PIECE).map(|range| {
+        let start = range.start == 0;
+        (range, start)
+    })
+}
 
 /// Parts of a sentence of `len` tokens of `size` tokens each, except a tail of one token: without
 /// neighbors the model chooses worse, so the last two parts are of `size - 1` and 2 tokens. The

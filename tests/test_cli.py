@@ -100,6 +100,18 @@ def test_tokens_and_conllu_input():
     ]
 
 
+def test_long_sentence():
+    # A sentence longer than a piece of the rules after the model goes by pieces, and only the
+    # first one starts it, as in analyze_sentence
+    words = ["la", "casa", "es", "grande"] * 3000
+    tokens = json.loads(run("-f", "jsonl", text=" ".join(words) + "\n").stdout)["tokens"]
+    expected = Analyzer().analyze_sentence(words)
+    for at in (8191, 8192):
+        assert [analysis["prob"] for analysis in tokens[at]["analyses"]] == [
+            analysis.prob for analysis in expected[at]
+        ]
+
+
 def test_version_and_help():
     assert run("--version").stdout == f"esmorph {esmorph.__version__}\n"
     assert run("--help").stdout.startswith("esmorph - morphological analysis of Spanish text")

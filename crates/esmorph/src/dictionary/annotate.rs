@@ -1,6 +1,7 @@
 //! The fields of CoNLL-U of the words of a token and the analysis of a document of the anySeg
 //! segmenter
 
+use std::cell::OnceCell;
 use std::ops::Range;
 
 use super::{Analysis, Dictionary, SENTENCE_CHUNK, Source, normalized, sentence_parts};
@@ -55,7 +56,7 @@ impl Dictionary {
         fields: &mut Vec<Fields<'d>>,
     ) {
         let analyses = self.analyze(token_text(token, words));
-        self.token_fields_with(token, words, analyses, fields, false);
+        self.token_fields_with(token, words, analyses, fields, false, &|| false);
     }
 
     /// The fields of CoNLL-U of the words of the tokens of sentences, each token - its text and
@@ -131,12 +132,27 @@ impl Dictionary {
                     .map(|texts| texts.iter().map(|text| self.analyze(text)).collect())
                     .collect()
             };
-            for ((range, _), analyses) in group.iter().zip(analyses) {
-                for (at, analyses) in range.clone().zip(analyses) {
+            for (((range, _), texts), mut analyses) in group.iter().zip(&texts).zip(analyses) {
+                // In context the case of clitics after a verb depends on an object after the
+                // token: the words of the part in lower case only for such a token
+                let lower = OnceCell::new();
+                for (number, at) in range.clone().enumerate() {
+                    let list = std::mem::take(&mut analyses[number]);
+                    let object = || {
+                        context && {
+                            let lower = lower.get_or_init(|| {
+                                texts
+                                    .iter()
+                                    .map(|text| text.to_lowercase())
+                                    .collect::<Vec<_>>()
+                            });
+                            self.object_after(lower, &analyses, number)
+                        }
+                    };
                     let (token, forms) = &tokens[at];
                     let split = words.is_some() && !keep(at);
                     if let Some((parts, whole)) =
-                        self.token_fields_with(token, forms, analyses, fields, split)
+                        self.token_fields_with(token, forms, list, fields, split, &object)
                         && let Some(words) = words.as_deref_mut()
                     {
                         words.push(Split {
@@ -189,7 +205,8 @@ impl Dictionary {
     /// several words, of its word for a token of one. With `split` a token of one word whose
     /// first analysis has several words gets the fields of these words, in the case of the token,
     /// and they are returned with the fields of the whole token; the words of a number with a
-    /// unit stay one, as the treebanks have them (`48km`)
+    /// unit stay one, as the treebanks have them (`48km`). `object` tells whether an object
+    /// follows the token
     fn token_fields_with<'d, S: AsRef<str>>(
         &'d self,
         token: &str,
@@ -197,6 +214,7 @@ impl Dictionary {
         analyses: Vec<Analysis>,
         fields: &mut Vec<Fields<'d>>,
         split: bool,
+        object: &dyn Fn() -> bool,
     ) -> Option<(Vec<String>, Fields<'d>)> {
         if split
             && let [word] = words
@@ -205,7 +223,7 @@ impl Dictionary {
                 .map(|analysis| cased(&analysis.words, token))
         {
             let whole = self.fields(word.as_ref(), analyses.first().cloned());
-            self.token_fields_with(token, &parts, analyses, fields, false);
+            self.token_fields_with(token, &parts, analyses, fields, false, object);
             return Some((parts, whole));
         }
         let (first, rest) = words.split_first()?;
@@ -237,10 +255,11 @@ impl Dictionary {
             let case = |analysis: &&Analysis| {
                 (self.ud_tag(analysis.ud)).is_some_and(|tag| tag.feat("Case") == Some("Dat"))
             };
-            // ... and one of the first or the second person has the case its verb gives
+            // ... and one of the first or the second person has the case its verb and an object
+            // after it give
             let by_verb = (enclitic_host.as_ref())
                 .filter(|_| !dative)
-                .and_then(|host| self.enclitic_case(&lower, host));
+                .and_then(|host| self.enclitic_case(&lower, host, object));
             let analysis = if pronoun {
                 let personal: Vec<&Analysis> = analyses.iter().filter(personal).collect();
                 let chosen: Vec<Analysis> = (personal.iter())
@@ -659,6 +678,29 @@ mod tests {
         assert!(!clitic("llámame", &["llama", "me"]).contains("Reflex"));
         assert!(clitic("dime", &["di", "me"]).starts_with("Case=Dat"));
         assert!(clitic("dedicarme", &["dedicar", "me"]).ends_with("Reflex=Yes"));
+    }
+
+    #[test]
+    fn clitic_after_a_verb_before_an_object() {
+        // In context an object after the token makes the clitic a dative, without context the
+        // verb alone gives the case
+        let dictionary = Dictionary::bundled().unwrap();
+        let tokens: [(&str, &[&str]); 4] = [
+            ("Devuélvenos", &["Devuelve", "nos"]),
+            ("el", &["el"]),
+            ("dinero", &["dinero"]),
+            (".", &["."]),
+        ];
+        let clitic = |context: bool| {
+            let mut fields = Vec::new();
+            let sentences = [(0..tokens.len(), true)];
+            let keep = |_| false;
+            (dictionary.sentence_fields(&tokens, &sentences, context, &mut fields, None, &keep))
+                .unwrap();
+            fields[1].feats.unwrap().to_owned()
+        };
+        assert!(clitic(true).starts_with("Case=Dat"), "{}", clitic(true));
+        assert!(clitic(false).starts_with("Case=Acc"), "{}", clitic(false));
     }
 
     #[test]
