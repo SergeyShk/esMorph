@@ -138,6 +138,7 @@ impl Dictionary {
                 let lower = OnceCell::new();
                 for (number, at) in range.clone().enumerate() {
                     let list = std::mem::take(&mut analyses[number]);
+                    let perception = context && list.first().is_some_and(|a| self.perception(a));
                     let object = || {
                         context && {
                             let lower = lower.get_or_init(|| {
@@ -146,7 +147,7 @@ impl Dictionary {
                                     .map(|text| text.to_lowercase())
                                     .collect::<Vec<_>>()
                             });
-                            self.object_after(lower, &analyses, number)
+                            self.object_after(lower, &analyses, number, perception)
                         }
                     };
                     let (token, forms) = &tokens[at];

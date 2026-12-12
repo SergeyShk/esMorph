@@ -943,8 +943,8 @@ impl Dictionary {
     /// their name usually goes first, while a longer word and a word of a closed class are mostly
     /// words of a headline, so their name usually goes after the analyses of the dictionary. A
     /// Roman numeral in `I` of an open class gets the analyses of a numeral instead: `VI`, `XI`.
-    /// The name of a short word is an acronym but for a title (`DON`, `DOÑA`), and in Roman
-    /// letters only if the dictionary has the word as one (`CD`)
+    /// The name of a short word is an acronym but for a title without a period (`DON`, not `SR.`),
+    /// and in Roman letters only if the dictionary has the word as one (`CD`)
     fn add_name(&self, token: &str, analyses: &mut Vec<Analysis>) {
         let pos = |analysis: &Analysis| self.ud.get(analysis.ud).map(|tag| tag.pos());
         if analyses
@@ -979,7 +979,7 @@ impl Dictionary {
             pos(analysis) == Some("NOUN") && constraints::TITLES.contains(&analysis.lemma.as_str())
         });
         let acronym = rules::abbreviated(token)
-            && !title
+            && (!title || token.contains('.'))
             && (!rules::roman(token) || self.abbreviation(analyses));
         self.add_rules(token, &[(Rule::Name, share)], analyses);
         if let Some(tags) = &self.rule_tags {

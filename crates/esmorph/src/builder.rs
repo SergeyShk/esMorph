@@ -473,9 +473,15 @@ impl Builder {
         let mut tables: Interned<(u32, Vec<u32>)> = Interned::default();
         let mut words: BTreeMap<&str, Vec<Listed>> = BTreeMap::new();
         // Forms of the open classes that may guess unknown words, and the lexemes of every kind of
-        // table: tables that differ only in variants and spoken spellings are of one kind
+        // table: a table is its own kind, but the tables of the verbs in -eír that differ only in
+        // variants and spoken spellings are of one kind, as their voseo variants split them
+        #[derive(PartialEq, Eq, Hash)]
+        enum Kind<'a> {
+            Table(u32),
+            Plain(Vec<(&'a str, u32)>),
+        }
         let mut samples: Vec<(&str, u32, u64)> = Vec::new();
-        let mut kinds: HashMap<Vec<(&str, u32)>, usize> = HashMap::new();
+        let mut kinds: HashMap<Kind<'_>, usize> = HashMap::new();
         let mut kind_of: HashMap<u32, usize> = HashMap::new();
         let mut lexemes_of_kind: HashMap<usize, usize> = HashMap::new();
         for ((lemma, pos), forms) in &self.lexemes {
@@ -549,13 +555,19 @@ impl Builder {
             } else {
                 table
             };
-            let plain: Vec<&Row> = (rows.iter())
-                .filter(|row| row.flags & (VARIANT | SPOKEN) == 0)
-                .collect();
-            let stem = common_start(plain.iter().map(|row| row.word));
-            let kind = (plain.iter())
-                .map(|row| (&row.word[stem..], row.flags | u32::from(row.ud)))
-                .collect();
+            let kind = if pos == "VERB" && lemma.ends_with("eír") {
+                let plain: Vec<&Row> = (rows.iter())
+                    .filter(|row| row.flags & (VARIANT | SPOKEN) == 0)
+                    .collect();
+                let stem = common_start(plain.iter().map(|row| row.word));
+                Kind::Plain(
+                    (plain.iter())
+                        .map(|row| (&row.word[stem..], row.flags | u32::from(row.ud)))
+                        .collect(),
+                )
+            } else {
+                Kind::Table(table)
+            };
             let next = kinds.len();
             let kind = *kinds.entry(kind).or_insert(next);
             kind_of.insert(table, kind);

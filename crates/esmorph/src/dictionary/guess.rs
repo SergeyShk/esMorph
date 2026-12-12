@@ -640,7 +640,32 @@ mod tests {
     }
 
     #[test]
-    fn a_variant_parts_no_lexeme_from_its_table() {
+    fn a_variant_parts_no_verb_in_eir_from_its_table() {
+        const PRESENT: &str = "Mood=Ind|Number=Sing|Person=1|Tense=Pres|VerbForm=Fin";
+        let mut builder = Builder::new();
+        for (verb, stem) in [("reír", "r"), ("freír", "fr"), ("sonreír", "sonr")] {
+            builder
+                .add_form(verb, "VERB", verb, "VerbForm=Inf")
+                .unwrap();
+            builder
+                .add_form(verb, "VERB", &format!("{stem}ío"), PRESENT)
+                .unwrap();
+        }
+        builder.add_form("reír", "VERB", "reyo", PRESENT).unwrap();
+        builder
+            .mark_variant("reír", "VERB", "reyo", PRESENT)
+            .unwrap();
+        builder.add_form("freír", "VERB", "frío'", PRESENT).unwrap();
+        builder
+            .mark_spoken("freír", "VERB", "frío'", PRESENT, "frío")
+            .unwrap();
+        let dictionary = Dictionary::from_bytes(&builder.build().unwrap()).unwrap();
+        // The three verbs are a sample, though `reír` has a variant and `freír` a spoken spelling
+        assert_eq!(summary(&dictionary, "engrío")[0].1, "engreír");
+    }
+
+    #[test]
+    fn a_variant_parts_other_lexemes_from_their_table() {
         let mut builder = Builder::new();
         for noun in ["gato", "perro", "pato"] {
             let stem = noun.strip_suffix('o').unwrap();
@@ -655,15 +680,9 @@ mod tests {
         builder
             .mark_variant("gato", "NOUN", "gatto", "Number=Sing")
             .unwrap();
-        builder
-            .add_form("perro", "NOUN", "perru", "Number=Sing")
-            .unwrap();
-        builder
-            .mark_spoken("perro", "NOUN", "perru", "Number=Sing", "perro")
-            .unwrap();
         let dictionary = Dictionary::from_bytes(&builder.build().unwrap()).unwrap();
-        // The three nouns are a sample, though `gato` has a variant and `perro` a spoken spelling
-        assert_eq!(summary(&dictionary, "zorros")[0].1, "zorro");
+        // `perro` and `pato` are two lexemes of a table: no sample
+        assert!(dictionary.analyze("zorros").is_empty());
     }
 
     #[test]

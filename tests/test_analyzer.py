@@ -919,8 +919,9 @@ def test_abbreviations_with_an_ordinal_indicator_without_the_period(morph):
 
 def test_acronyms_in_roman_letters_and_in_the_plural(morph):
     # An acronym in Roman letters is one if the dictionary has it as one (`CD`, but `MI`), the `s`
-    # of a plural keeps it one; a title in capitals is none (`DON` of the stage directions)
-    for word in ["CD", "ONGs", "CDs"]:
+    # of a plural keeps it one; a title in capitals is none (`DON` of the stage directions), but
+    # with a period it is one
+    for word in ["CD", "ONGs", "CDs", "SR.", "DRA.", "LIC."]:
         assert all(a.feats.get("Abbr") == "Yes" for a in morph.analyze(word)), word
     for word in ["MI", "DON", "DOÑA"]:
         assert all("Abbr" not in a.feats for a in morph.analyze(word)), word
@@ -1307,7 +1308,8 @@ def test_analyze_sentence(morph):
         ),
         ("Y basta y sobra .", 3, ("sobrar", "VERB")),
         ("Quita , quita , tú no sabes .", 2, ("quitar", "VERB")),
-        ("¡ Qué pregunta !", 1, ("qué", "DET")),
+        ("¡ Qué susto !", 1, ("qué", "DET")),
+        ("¡ Qué susto !", 2, ("susto", "NOUN")),
         ("Pues no me la quito .", 3, ("él", "PRON")),
         ("Pues no me la quito .", 4, ("quitar", "VERB")),
         ("Te los entrego a ti .", 2, ("entregar", "VERB")),
@@ -1319,6 +1321,7 @@ def test_analyze_sentence(morph):
         # a capitalized word, a finite verb or a name of the dictionary says it is one
         ("( Aplauden . )", 1, ("aplaudir", "VERB")),
         ("Escucha , idiota ...", 0, ("escuchar", "VERB")),
+        ("Di , ¿ qué quieres ?", 0, ("decir", "VERB")),
         ("Mire V. que es un secreto .", 0, ("mirar", "VERB")),
         ("-- Papaíto , te desconozco : estás hecho un calaverón .", 1, ("papaíto", "NOUN")),
         ("Pere Esteve ocupa la secretaria general de CDC .", 0, ("Pere", "PROPN")),
@@ -1424,12 +1427,40 @@ def test_verb_after_a_clitic_is_no_imperative_and_a_participle_no_finite_verb(mo
         ("¿ Qué nos va usted a dar ?", 2, "Dat"),
         ("¿ Me vas tú a engañar ?", 1, "Acc"),
         ("Te llevo conmigo .", 0, "Acc"),
+        # An infinitive after a verb of perception is no object: the clitic is its subject
+        ("Te vi salir .", 0, "Acc"),
     ],
 )
 def test_case_of_clitics_by_the_verb(morph, words, at, case):
     analysis = morph.analyze_sentence(words.split())[at][0]
     assert analysis.feats.get("Case") == case
     assert "Reflex" not in analysis.feats
+
+
+def test_an_opening_imperative_replaces_an_indicative_of_its_form(morph):
+    # ... before a comma or `!`, while a subjunctive stays
+    for words, mood in [
+        ("Escucha , Inés .", "Imp"),
+        ("Canta !", "Imp"),
+        ("Mire , no sé nada .", "Sub"),
+    ]:
+        assert morph.analyze_sentence(words.split())[0][0].feats["Mood"] == mood, words
+
+
+def test_a_clitic_that_agrees_with_its_finite_verb_is_reflexive(morph):
+    for words, at, case in [
+        ("Nos lo merecemos .", 0, "Dat"),
+        ("Te vas a Auvernia .", 0, "Acc"),
+        ("Te digo que te sientes .", 3, "Acc"),
+        # A form of `ser` is one of `irse`
+        ("Te fuiste ayer .", 0, "Acc"),
+        ("Os fuisteis sin decir nada .", 0, "Acc"),
+    ]:
+        feats = morph.analyze_sentence(words.split())[at][0].feats
+        assert (feats.get("Case"), feats.get("Reflex")) == (case, "Yes"), words
+    assert (
+        morph.analyze_sentence(["Me", "fue", "muy", "difícil", "."])[0][0].feats["Case"] == "Dat"
+    )
 
 
 def test_se_before_a_clitic_of_the_third_person_is_the_dative(morph):
@@ -2762,9 +2793,10 @@ def test_diminutives(morph):
     # A feminine noun of a diminutive is of the feminine of the word, if it has one
     words = ("pobrecita", "gatita")
     assert [morph.analyze(word)[0].diminutive_of for word in words] == ["pobre", "gata"]
-    # A word that is mostly a word of its own, and another word, have none
-    words = ("señorita", "granito", "casa")
-    assert [morph.analyze(word)[0].diminutive_of for word in words] == [None, None, None]
+    # A word that is mostly a word of its own, also a diminutive by its first sense that lives as a
+    # word of its own, and another word have none
+    words = ("señorita", "granito", "ventanilla", "patillas", "casa")
+    assert [morph.analyze(word)[0].diminutive_of for word in words] == [None] * 5
     # The feminine that Wiktionary gives as that of a diminutive is one, though it has senses of
     # its own; an adjective with the spelling of a diminutive noun is one of the adjective of its
     # word, but not of a noun, and keeps a mark of its own

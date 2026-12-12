@@ -111,9 +111,12 @@ def test_clitics_after_verb(morph, segmenter):
         ("se", "PRON"),
         ("las", "PRON"),
     ]
-    # A clitic of the first person before an object is a dative
+    # A clitic of the first person before an object is a dative, but an infinitive after a verb of
+    # perception is no object
     document = morph.annotate(segmenter.segment("Devuélvenos el dinero."))
     assert next(word.feats for word in document.words if word.form == "nos").startswith("Case=Dat")
+    document = morph.annotate(segmenter.segment("No puedo verte llorar."))
+    assert next(word.feats for word in document.words if word.form == "te").startswith("Case=Acc")
 
 
 def test_unknown_words(morph, segmenter):
