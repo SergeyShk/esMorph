@@ -978,8 +978,9 @@ impl Dictionary {
         let title = analyses.iter().any(|analysis| {
             pos(analysis) == Some("NOUN") && constraints::TITLES.contains(&analysis.lemma.as_str())
         });
+        // A title in capitals is a word (`DON`), with a period an abbreviation (`SR.`)
         let acronym = rules::abbreviated(token)
-            && !title
+            && (!title || token.contains('.'))
             && (!rules::roman(token) || self.abbreviation(analyses));
         self.add_rules(token, &[(Rule::Name, share)], analyses);
         if let Some(tags) = &self.rule_tags {

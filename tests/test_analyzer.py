@@ -919,8 +919,9 @@ def test_abbreviations_with_an_ordinal_indicator_without_the_period(morph):
 
 def test_acronyms_in_roman_letters_and_in_the_plural(morph):
     # An acronym in Roman letters is one if the dictionary has it as one (`CD`, but `MI`), the `s`
-    # of a plural keeps it one; a title in capitals is none (`DON` of the stage directions)
-    for word in ["CD", "ONGs", "CDs"]:
+    # of a plural keeps it one; a title in capitals is none (`DON` of the stage directions), but
+    # with a period it is one
+    for word in ["CD", "ONGs", "CDs", "SR.", "DRA.", "LIC."]:
         assert all(a.feats.get("Abbr") == "Yes" for a in morph.analyze(word)), word
     for word in ["MI", "DON", "DOÑA"]:
         assert all("Abbr" not in a.feats for a in morph.analyze(word)), word
@@ -1307,7 +1308,8 @@ def test_analyze_sentence(morph):
         ),
         ("Y basta y sobra .", 3, ("sobrar", "VERB")),
         ("Quita , quita , tú no sabes .", 2, ("quitar", "VERB")),
-        ("¡ Qué pregunta !", 1, ("qué", "DET")),
+        ("¡ Qué susto !", 1, ("qué", "DET")),
+        ("¡ Qué susto !", 2, ("susto", "NOUN")),
         ("Pues no me la quito .", 3, ("él", "PRON")),
         ("Pues no me la quito .", 4, ("quitar", "VERB")),
         ("Te los entrego a ti .", 2, ("entregar", "VERB")),
@@ -1316,9 +1318,11 @@ def test_analyze_sentence(morph):
         ("Vas á perder las colores .", 4, ("color", "NOUN")),
         ("Crecía el estrépito , engrosaban las haces .", 6, ("haz", "NOUN")),
         # A word opening a sentence that the counts read as a verb or a diminutive is no name, unless
-        # a capitalized word, a finite verb or a name of the dictionary says it is one
+        # a capitalized word, a finite verb or a name of the dictionary says it is one; before a
+        # comma the verb is the imperative of an indicative of its form
         ("( Aplauden . )", 1, ("aplaudir", "VERB")),
         ("Escucha , idiota ...", 0, ("escuchar", "VERB")),
+        ("Di , ¿ qué quieres ?", 0, ("decir", "VERB")),
         ("Mire V. que es un secreto .", 0, ("mirar", "VERB")),
         ("-- Papaíto , te desconozco : estás hecho un calaverón .", 1, ("papaíto", "NOUN")),
         ("Pere Esteve ocupa la secretaria general de CDC .", 0, ("Pere", "PROPN")),
@@ -1424,12 +1428,24 @@ def test_verb_after_a_clitic_is_no_imperative_and_a_participle_no_finite_verb(mo
         ("¿ Qué nos va usted a dar ?", 2, "Dat"),
         ("¿ Me vas tú a engañar ?", 1, "Acc"),
         ("Te llevo conmigo .", 0, "Acc"),
+        # An infinitive after a verb of perception is no object: the clitic is its subject
+        ("Te vi salir .", 0, "Acc"),
     ],
 )
 def test_case_of_clitics_by_the_verb(morph, words, at, case):
     analysis = morph.analyze_sentence(words.split())[at][0]
     assert analysis.feats.get("Case") == case
     assert "Reflex" not in analysis.feats
+
+
+def test_a_clitic_that_agrees_with_its_finite_verb_is_reflexive(morph):
+    for words, at, case in [
+        ("Nos lo merecemos .", 0, "Dat"),
+        ("Te vas a Auvernia .", 0, "Acc"),
+        ("Te digo que te sientes .", 3, "Acc"),
+    ]:
+        feats = morph.analyze_sentence(words.split())[at][0].feats
+        assert (feats.get("Case"), feats.get("Reflex")) == (case, "Yes"), words
 
 
 def test_se_before_a_clitic_of_the_third_person_is_the_dative(morph):

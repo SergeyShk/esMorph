@@ -166,8 +166,20 @@ const DATIVE_VERBS: [&str; 37] = [
     "tocar",
     "venir",
 ];
+/// Verbs of perception: an infinitive after one has the clitic of the verb for its subject and
+/// is no other object (`te vi salir`, `verte llorar`)
+const PERCEPTION: [&str; 8] = [
+    "contemplar",
+    "escuchar",
+    "mirar",
+    "notar",
+    "observar",
+    "oír",
+    "sentir",
+    "ver",
+];
 /// Lemmas of the titles that an abbreviation of two letters or more stands for (`Sr.`, `Dra.`,
-/// `Fr.`, `Sto.`, `Lic.`); in capitals a title is no acronym (`DON`)
+/// `Fr.`, `Sto.`, `Lic.`); in capitals a title is no acronym but with a period (`DON`, `SR.`)
 pub(super) const TITLES: [&str; 17] = [
     "don",
     "doña",
@@ -538,8 +550,8 @@ impl Dictionary {
     /// A clitic of the first or the second person before a verb is a dative when the verb has
     /// another object (`me lo dio`, `me dio el libro`, `me dijo que`, `me permitió entrar`), after
     /// `se` (`se nos complicó`) and with a verb of DATIVE_VERBS, an accusative otherwise: `me
-    /// miró`, `te quiero mucho`, `nos atacan`; it is no reflexive when it does not agree with a
-    /// finite verb: `te quiero`
+    /// miró`, `te quiero mucho`, `nos atacan`; it is reflexive when it agrees with a finite verb
+    /// (`te vas`, `nos lo merecemos`) and no reflexive when it does not: `te quiero`
     fn clitic_case(
         &self,
         lower: &[String],
@@ -600,15 +612,14 @@ impl Dictionary {
         let dative = accusative
             || (at > 0 && lower[at - 1] == "se")
             || DATIVE_VERBS.contains(&lemma)
-            || self.object_after(lower, sentence, main);
+            || self.object_after(lower, sentence, main, PERCEPTION.contains(&lemma));
         let case = if dative { "Dat" } else { "Acc" };
-        if self.has(top, "Case", case) && !self.has(top, "Reflex", "Yes") {
+        let reflexive = agrees && self.has(finite, "VerbForm", "Fin");
+        if self.has_case(top, case, reflexive) {
             return None;
         }
         list.iter().position(|analysis| {
-            self.pos(analysis) == "PRON"
-                && self.has(analysis, "Case", case)
-                && !self.has(analysis, "Reflex", "Yes")
+            self.pos(analysis) == "PRON" && self.has_case(analysis, case, reflexive)
         })
     }
 
@@ -675,6 +686,11 @@ impl Dictionary {
         )
     }
 
+    /// Whether an analysis is of a verb of perception, whose infinitive after it is no object
+    pub(crate) fn perception(&self, analysis: &Analysis) -> bool {
+        PERCEPTION.contains(&analysis.lemma.as_str())
+    }
+
     /// Whether an analysis has a case and is reflexive or not
     pub(crate) fn has_case(&self, analysis: &Analysis, case: &str, reflexive: bool) -> bool {
         self.has(analysis, "Case", case) && self.has(analysis, "Reflex", "Yes") == reflexive
@@ -683,13 +699,14 @@ impl Dictionary {
     /// Whether a verb has an object after it, past adverbs and a pronoun of the nominative, its
     /// subject: a noun phrase, `lo que`, a clause or an infinitive (`dio el libro`, `dio buenos
     /// consejos`, `agradezco lo que haces`, `dijo que`, `preguntó cómo`, `permitió entrar`, `me
-    /// trae usted el libro`), not `me mira usted` or a pronoun of a preposition (`llévame
-    /// contigo`)
+    /// trae usted el libro`), not `me mira usted`, a pronoun of a preposition (`llévame
+    /// contigo`) or an infinitive after a verb of perception, if `perception` (`te vi salir`)
     pub(crate) fn object_after(
         &self,
         lower: &[String],
         sentence: &[Vec<Analysis>],
         verb: usize,
+        perception: bool,
     ) -> bool {
         let next = (verb + 1..sentence.len())
             .find(|&next| {
@@ -714,7 +731,7 @@ impl Dictionary {
                 && (!clitics::is_clitic(&lower[next])
                     || lower.get(next + 1).is_some_and(|word| word == "que")))
             || (pos == "ADJ" && noun_after_adjectives())
-            || self.top_verb_form(sentence, next, "Inf")
+            || (self.top_verb_form(sentence, next, "Inf") && !perception)
     }
 
     /// A word right after a form of `haber` but `hay` that the model reads as a noun or an
@@ -1149,7 +1166,7 @@ impl Dictionary {
     }
 
     /// `qué` that the model reads as a determiner before a finite verb is its pronoun when the
-    /// counts read the word as a verb or it is no noun: `¿qué buscas?`, but `¡qué pregunta!`
+    /// counts read the word as a verb or it is no noun: `¿qué buscas?`, but `¡qué susto!`
     fn interrogative_pronoun(
         &self,
         lower: &[String],
@@ -1380,10 +1397,24 @@ impl Dictionary {
         }
         let known = |analysis: &Analysis| analysis.source == Source::Dictionary;
         if counts[at].verbal {
-            return list.iter().position(|analysis| {
+            let finite = list.iter().position(|analysis| {
                 matches!(self.pos(analysis), "VERB" | "AUX")
                     && self.has(analysis, "VerbForm", "Fin")
+            })?;
+            // Before a comma or `!` the imperative of an indicative of its form: `Di, ¿qué
+            // quieres?`, `Escucha, Inés`
+            let imperative = list.iter().position(|analysis| {
+                matches!(self.pos(analysis), "VERB" | "AUX") && self.has(analysis, "Mood", "Imp")
             });
+            return match imperative {
+                Some(imperative)
+                    if matches!(words.get(at + 1), Some(&("," | "!")))
+                        && self.has(&list[finite], "Mood", "Ind") =>
+                {
+                    Some(imperative)
+                }
+                _ => Some(finite),
+            };
         }
         if list
             .iter()
