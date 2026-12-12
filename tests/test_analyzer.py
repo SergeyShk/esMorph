@@ -2762,9 +2762,10 @@ def test_diminutives(morph):
     # A feminine noun of a diminutive is of the feminine of the word, if it has one
     words = ("pobrecita", "gatita")
     assert [morph.analyze(word)[0].diminutive_of for word in words] == ["pobre", "gata"]
-    # A word that is mostly a word of its own, and another word, have none
-    words = ("señorita", "granito", "casa")
-    assert [morph.analyze(word)[0].diminutive_of for word in words] == [None, None, None]
+    # A word that is mostly a word of its own, also a diminutive by its first sense that lives as a
+    # word of its own, and another word have none
+    words = ("señorita", "granito", "ventanilla", "patillas", "casa")
+    assert [morph.analyze(word)[0].diminutive_of for word in words] == [None] * 5
     # The feminine that Wiktionary gives as that of a diminutive is one, though it has senses of
     # its own; an adjective with the spelling of a diminutive noun is one of the adjective of its
     # word, but not of a noun, and keeps a mark of its own

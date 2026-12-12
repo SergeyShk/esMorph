@@ -136,6 +136,9 @@ VOWELS = re.compile(r"[aeiouáéíóú]+")
 ROMAN = re.compile(r"^(?=[ivxlcdm])m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$")
 # Parts of speech of the diminutives that the dictionary gives the word of
 DIMINUTIVES = {"ADJ", "ADV", "NOUN"}
+# Diminutives by their first sense that live as words of their own: a light bulb, a primer, a
+# goldfinch, the talk of the town, a sideburn, a window of a vehicle
+LEXICALIZED = {"bombilla", "cartilla", "colorín", "comidilla", "patilla", "ventanilla"}
 # Tags of a spelling that shows how a word sounds: `güeno` of `bueno`, `er` of `el`
 SPOKEN_TAGS = {"eye-dialect", "pronunciation-spelling"}
 # Tags of a verb form of an older or a nonstandard language: `trujo` of `traer`, `vido` of `vio`
@@ -1320,7 +1323,7 @@ def export(output: Path) -> int:
         out.writelines(
             f"{lemma}\t{pos}\t{base}\n"
             for (lemma, pos), base in sorted(bases.items())
-            if (lemma, pos) in lexemes
+            if (lemma, pos) in lexemes and lemma not in LEXICALIZED
         )
     meta = {
         "source": "Wiktionary",
