@@ -1318,8 +1318,7 @@ def test_analyze_sentence(morph):
         ("Vas á perder las colores .", 4, ("color", "NOUN")),
         ("Crecía el estrépito , engrosaban las haces .", 6, ("haz", "NOUN")),
         # A word opening a sentence that the counts read as a verb or a diminutive is no name, unless
-        # a capitalized word, a finite verb or a name of the dictionary says it is one; before a
-        # comma the verb is the imperative of an indicative of its form
+        # a capitalized word, a finite verb or a name of the dictionary says it is one
         ("( Aplauden . )", 1, ("aplaudir", "VERB")),
         ("Escucha , idiota ...", 0, ("escuchar", "VERB")),
         ("Di , ¿ qué quieres ?", 0, ("decir", "VERB")),
@@ -1438,14 +1437,30 @@ def test_case_of_clitics_by_the_verb(morph, words, at, case):
     assert "Reflex" not in analysis.feats
 
 
+def test_an_opening_imperative_replaces_an_indicative_of_its_form(morph):
+    # ... before a comma or `!`, while a subjunctive stays
+    for words, mood in [
+        ("Escucha , Inés .", "Imp"),
+        ("Canta !", "Imp"),
+        ("Mire , no sé nada .", "Sub"),
+    ]:
+        assert morph.analyze_sentence(words.split())[0][0].feats["Mood"] == mood, words
+
+
 def test_a_clitic_that_agrees_with_its_finite_verb_is_reflexive(morph):
     for words, at, case in [
         ("Nos lo merecemos .", 0, "Dat"),
         ("Te vas a Auvernia .", 0, "Acc"),
         ("Te digo que te sientes .", 3, "Acc"),
+        # A form of `ser` is one of `irse`
+        ("Te fuiste ayer .", 0, "Acc"),
+        ("Os fuisteis sin decir nada .", 0, "Acc"),
     ]:
         feats = morph.analyze_sentence(words.split())[at][0].feats
         assert (feats.get("Case"), feats.get("Reflex")) == (case, "Yes"), words
+    assert (
+        morph.analyze_sentence(["Me", "fue", "muy", "difícil", "."])[0][0].feats["Case"] == "Dat"
+    )
 
 
 def test_se_before_a_clitic_of_the_third_person_is_the_dative(morph):

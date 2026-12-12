@@ -609,12 +609,13 @@ impl Dictionary {
             }
         }
         let lemma = sentence[main].first()?.lemma.as_str();
+        let reflexive = agrees && self.has(finite, "VerbForm", "Fin");
+        // An agreeing clitic before a form of `ser` is that of `irse`: `te fuiste`
         let dative = accusative
             || (at > 0 && lower[at - 1] == "se")
-            || DATIVE_VERBS.contains(&lemma)
+            || (DATIVE_VERBS.contains(&lemma) && !(reflexive && lemma == "ser"))
             || self.object_after(lower, sentence, main, PERCEPTION.contains(&lemma));
         let case = if dative { "Dat" } else { "Acc" };
-        let reflexive = agrees && self.has(finite, "VerbForm", "Fin");
         if self.has_case(top, case, reflexive) {
             return None;
         }
@@ -1368,8 +1369,9 @@ impl Dictionary {
     }
 
     /// A capitalized word opening a sentence that the model reads as a name is the finite verb
-    /// that the counts read it as (`Anda.`, `Aplauden.`, `Escucha, Inés`, `Dices bien`) and a
-    /// diminutive of the dictionary, which has no name of it, is that word (`Abuelita, ven`,
+    /// that the counts read it as (`Anda.`, `Aplauden.`, `Dices bien`), before a comma or `!` the
+    /// imperative rather than an indicative of its form (`Di, ¿qué quieres?`, `Escucha, Inés`),
+    /// and a diminutive of the dictionary, which has no name of it, is that word (`Abuelita, ven`,
     /// `Papaíto`, not `Rosita`), unless a capitalized word follows, but an abbreviation (`Pere
     /// Esteve`, `Van Gaal`, but `Mire V. que`), or a finite verb, past the negation and clitics
     /// (`Minia calló`, `Clarita oculta la cara`)
@@ -1401,8 +1403,6 @@ impl Dictionary {
                 matches!(self.pos(analysis), "VERB" | "AUX")
                     && self.has(analysis, "VerbForm", "Fin")
             })?;
-            // Before a comma or `!` the imperative of an indicative of its form: `Di, ¿qué
-            // quieres?`, `Escucha, Inés`
             let imperative = list.iter().position(|analysis| {
                 matches!(self.pos(analysis), "VERB" | "AUX") && self.has(analysis, "Mood", "Imp")
             });
