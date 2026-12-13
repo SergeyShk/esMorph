@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../img/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1096,7 +1096,7 @@ zajo    bajo    NOUN
 <ul>
 <li><code>text</code> - texto: una línea en blanco termina un párrafo. Los tokens, sus palabras y las oraciones los encuentra el segmentador <a href="https://sergeyshk.github.io/anySeg/">anySeg</a> según las convenciones de Universal Dependencies: <code>del</code> y <code>al</code> son dos palabras, y también un infinitivo o un gerundio con clíticos (<code>dárselo</code>) y los imperativos frecuentes (<code>dime</code>). Un token que el segmentador deja como una sola palabra y cuyo análisis tiene varias recibe esas palabras: <code>devuélvenos</code> es <code>devuelve</code> + <code>nos</code>, el imperativo de <code>devolver</code> y un pronombre. Un párrafo de más de 256 KiB se analiza por partes que terminan en un límite de oración, así que la memoria no crece con la longitud de la entrada; sus oraciones pueden entonces diferir un poco de las del texto entero.</li>
 <li><code>tokens</code> - un token por línea, una línea en blanco separa las oraciones; los separadores alrededor del token y todo lo que sigue a una tabulación se ignoran, así que también sirve una tabla con el token en la primera columna. Un token recibe las palabras de su análisis: <code>dime</code> es <code>di</code> + <code>me</code>. Una oración sin línea en blanco se cierra tras 8192 tokens. Las palabras de alrededor de un token cambian su análisis, así que una lista de palabras que no forman una oración se analiza con <code>--no-context</code> o con una línea en blanco tras cada palabra; el formato <code>tsv</code> da una línea por palabra.</li>
-<li><code>conllu</code> - <a href="https://universaldependencies.org/format.html">CoNLL-U</a>: se rellenan las columnas LEMMA, UPOS y FEATS, mientras que las demás columnas, los comentarios, los tokens multipalabra y los nodos vacíos quedan como están. Un token de una palabra cuyo análisis tiene varias recibe esas palabras, salvo que su oración tenga núcleos, dependencias mejoradas o nodos vacíos o su palabra tenga XPOS o MISC distinto de los espacios tras un token, que las palabras nuevas perderían. Una oración no válida se escribe tal cual en el formato <code>conllu</code> y se omite en los demás, su línea va al mensaje de error, y el resto del archivo se analiza.</li>
+<li><code>conllu</code> - <a href="https://universaldependencies.org/format.html">CoNLL-U</a>: se rellenan las columnas LEMMA, UPOS y FEATS, mientras que las demás columnas, los comentarios, los tokens multipalabra y los nodos vacíos quedan como están. Un token de una palabra cuyo análisis tiene varias recibe esas palabras, salvo que su oración tenga núcleos, dependencias mejoradas o nodos vacíos o su palabra tenga XPOS o MISC distinto de los espacios tras un token, que las palabras nuevas perderían. Una oración no válida se escribe tal cual en el formato <code>conllu</code>, y en los demás se analizan las formas de sus palabras (una oración sin palabras se escribe vacía, así que las oraciones de la salida siguen a las de la entrada); su línea va al mensaje de error, y el resto del archivo se analiza.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="nb">printf</span><span class="w"> </span><span class="s1">'1\tCasas\t_\t_\t_\t_\t0\troot\t_\t_\n2\tblancas\t_\t_\t_\t_\t1\tamod\t_\t_\n'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>esmorph<span class="w"> </span>-i<span class="w"> </span>conllu<span class="w"> </span>-f<span class="w"> </span>conllu
 </code></pre></div>
@@ -1258,7 +1258,7 @@ verdad  verdad  NOUN    Gender=Fem|Number=Sing  0.9999956462953765
       
       
     
-    <a href="https://www.linkedin.com/in/kouki91/" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+    <a href="https://www.linkedin.com/in/sshkarin/" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3M135.4 416H69V202.2h66.5V416zM102.2 96a38.5 38.5 0 1 1 0 77 38.5 38.5 0 1 1 0-77m282.1 320h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9z"/></svg>
     </a>
   
@@ -1280,7 +1280,7 @@ verdad  verdad  NOUN    Gender=Fem|Number=Sing  0.9999956462953765
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.top", "content.code.copy", "search.highlight", "search.suggest"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copiado al portapapeles", "clipboard.copy": "Copiar al portapapeles", "search.result.more.one": "1 m\u00e1s en esta p\u00e1gina", "search.result.more.other": "# m\u00e1s en esta p\u00e1gina", "search.result.none": "No se encontraron documentos", "search.result.one": "1 documento encontrado", "search.result.other": "# documentos encontrados", "search.result.placeholder": "Teclee para comenzar b\u00fasqueda", "search.result.term.missing": "Falta", "select.version": "Seleccionar versi\u00f3n"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

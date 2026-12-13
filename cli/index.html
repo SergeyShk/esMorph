@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../img/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1096,7 +1096,7 @@ zajo    bajo    NOUN
 <ul>
 <li><code>text</code> - text: a blank line ends a paragraph. Tokens, their words and sentences are found by the segmenter <a href="https://sergeyshk.github.io/anySeg/">anySeg</a> following the conventions of Universal Dependencies: <code>del</code> and <code>al</code> are two words, and so are an infinitive or a gerund with clitics (<code>dárselo</code>) and frequent imperatives (<code>dime</code>). A token that the segmenter leaves as one word and whose analysis has several gets these words: <code>devuélvenos</code> is <code>devuelve</code> + <code>nos</code>, the imperative of <code>devolver</code> and a pronoun. A paragraph longer than 256 KiB is analyzed in pieces that end at a sentence boundary, so memory does not grow with the length of the input; its sentences may then differ slightly from those of the whole text.</li>
 <li><code>tokens</code> - one token per line, a blank line separates sentences; separators around the token and everything after a tab are ignored, so a table with the token in the first column works too. A token gets the words of its analysis: <code>dime</code> is <code>di</code> + <code>me</code>. A sentence without a blank line is closed after 8,192 tokens. The words around a token change its analysis, so a list of words that do not make a sentence is analyzed with <code>--no-context</code> or with a blank line after every word; the <code>tsv</code> format gives a line per word.</li>
-<li><code>conllu</code> - <a href="https://universaldependencies.org/format.html">CoNLL-U</a>: the LEMMA, UPOS and FEATS columns are filled, while the other columns, comments, multiword tokens and empty nodes stay as they are. A token of one word whose analysis has several gets these words, unless its sentence has heads, enhanced dependencies or empty nodes or its word has XPOS or MISC other than the spaces after a token, which new words would lose. An invalid sentence is written as it is in the <code>conllu</code> format and left out of the others, its line goes to the error message, and the rest of the file is analyzed.</li>
+<li><code>conllu</code> - <a href="https://universaldependencies.org/format.html">CoNLL-U</a>: the LEMMA, UPOS and FEATS columns are filled, while the other columns, comments, multiword tokens and empty nodes stay as they are. A token of one word whose analysis has several gets these words, unless its sentence has heads, enhanced dependencies or empty nodes or its word has XPOS or MISC other than the spaces after a token, which new words would lose. An invalid sentence is written as it is in the <code>conllu</code> format, and in the others the forms of its words are analyzed (a sentence without words is written empty, so the sentences of the output follow those of the input); its line goes to the error message, and the rest of the file is analyzed.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="nb">printf</span><span class="w"> </span><span class="s1">'1\tCasas\t_\t_\t_\t_\t0\troot\t_\t_\n2\tblancas\t_\t_\t_\t_\t1\tamod\t_\t_\n'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>esmorph<span class="w"> </span>-i<span class="w"> </span>conllu<span class="w"> </span>-f<span class="w"> </span>conllu
 </code></pre></div>
@@ -1258,7 +1258,7 @@ verdad  verdad  NOUN    Gender=Fem|Number=Sing  0.9999956462953765
       
       
     
-    <a href="https://www.linkedin.com/in/kouki91/" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+    <a href="https://www.linkedin.com/in/sshkarin/" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3M135.4 416H69V202.2h66.5V416zM102.2 96a38.5 38.5 0 1 1 0 77 38.5 38.5 0 1 1 0-77m282.1 320h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9z"/></svg>
     </a>
   
@@ -1280,7 +1280,7 @@ verdad  verdad  NOUN    Gender=Fem|Number=Sing  0.9999956462953765
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.top", "content.code.copy", "search.highlight", "search.suggest"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
