@@ -1894,6 +1894,16 @@ mod tests {
         let (code, out, err) = command(&["-i", "conllu", "-f", "conllu"], b"# newdoc\n\n");
         assert_eq!((code, out.as_str()), (1, "# newdoc\n\n"));
         assert_eq!(err, "esmorph: -: line 1: a sentence without words\n");
+        let head = format!(
+            "# text = el gato\n1\tel\t_\t_\t_\t_\t3\t_\t_\t_\n{}\n",
+            word("2", "gato")
+        );
+        let (code, lemmas, err) = command(&["-i", "conllu"], head.as_bytes());
+        assert_eq!((code, lemmas.as_str()), (1, "el gato\n"));
+        assert_eq!(
+            err,
+            "esmorph: -: line 2: the head is 3, but the sentence has 2 words\n"
+        );
         // A line of spaces is no blank line to anySeg but a line of a token: the error is on it
         let spaced = good.replace("_\n\n", "_\n  \n");
         let (_, _, err) = command(&["-i", "conllu"], spaced.as_bytes());
