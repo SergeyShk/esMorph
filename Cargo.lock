@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "anyseg"
-version = "0.5.0"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6596ede2410974d99f1b24c57cf0e6647bedd16bd9504443d92f9c739877703"
+checksum = "e744c50118c4bd991b74b193ed4b29ff4da14e695b06b06ba335ea86d0323dde"
 dependencies = [
  "unicode-normalization",
 ]
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "esmorph"
-version = "0.8.0-dev.7"
+version = "0.8.0"
 dependencies = [
  "anyseg",
  "bytemuck",
@@ -47,18 +47,18 @@ dependencies = [
 
 [[package]]
 name = "esmorph-build"
-version = "0.8.0-dev.7"
+version = "0.8.0"
 dependencies = [
  "esmorph",
 ]
 
 [[package]]
 name = "esmorph-dict-es"
-version = "0.8.0-dev.7"
+version = "0.8.0"
 
 [[package]]
 name = "esmorph-py"
-version = "0.8.0-dev.7"
+version = "0.8.0"
 dependencies = [
  "esmorph",
  "pyo3",
