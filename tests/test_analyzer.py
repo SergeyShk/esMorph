@@ -5,11 +5,13 @@ import gc
 import itertools
 import os
 import pickle
+import shutil
 import subprocess
 import sys
 import threading
 import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -1970,8 +1972,9 @@ def crafted(data: bytes, at: int, flip: int) -> bytes:
 def test_verify(morph, tmp_path):
     assert Analyzer(verify=True).analyze("gatos")[0].lemma == "gato"
     # A crafted automaton with a right checksum loads; verify rejects it
-    data, path = morph.path.read_bytes(), tmp_path / "crafted.dict"
+    data = morph.path.read_bytes()
     for at, flip in itertools.product(range(22, 80), (0x08, 0x10, 0x40)):
+        path = tmp_path / f"crafted-{at}-{flip}.dict"
         path.write_bytes(crafted(data, at, flip))
         try:
             Analyzer(path)
@@ -2032,9 +2035,9 @@ def test_threads(morph):
     assert all(result == expected for result in results)
 
 
-def test_first_calls_from_threads(morph):
+def test_first_calls_from_threads(morph, tmp_path):
     # Threads that need the models at once share one build of each
-    analyzer = Analyzer(morph.path)
+    analyzer = Analyzer(shutil.copy(morph.path, tmp_path))
     results = []
     barrier = threading.Barrier(8)
 
@@ -2055,20 +2058,91 @@ def test_first_calls_from_threads(morph):
     assert results == [(["PRON", "VERB", "PUNCT"], "zumbear")] * 8
 
 
+def tag_strings(analysis):
+    return analysis.__reduce__()[1][2:4]
+
+
+def share_tags(first, second):
+    """Whether two analyzers have one dictionary: its analyses are pickled with the same strings"""
+    pos, feats = tag_strings(first.analyze("gatos")[0])
+    other_pos, other_feats = tag_strings(second.analyze("gatos")[0])
+    return pos is other_pos and feats is other_feats
+
+
+def test_analyzers_share_the_dictionary_of_a_file(morph, tmp_path):
+    assert share_tags(morph, Analyzer())
+    assert share_tags(morph, Analyzer(words={"tiktokear": "bloguear"}))
+    assert share_tags(morph, Analyzer(morph.path.parent / ".." / "data" / morph.path.name))
+    path = Path(shutil.copy(morph.path, tmp_path))
+    own = Analyzer(path)
+    assert not share_tags(morph, own)
+    # The last dictionary stays without analyzers
+    analysis = own.analyze("gatos")[0]
+    pos, feats = tag_strings(analysis)
+    del own, analysis
+    again = tag_strings(Analyzer(path).analyze("gatos")[0])
+    assert again[0] is pos and again[1] is feats
+    # Threads that make analyzers at once get one dictionary
+    path = Path(shutil.copy(morph.path, tmp_path / "threads.dict"))
+    barrier = threading.Barrier(8)
+
+    def make(_):
+        barrier.wait()
+        return Analyzer(path)
+
+    with ThreadPoolExecutor(8) as pool:
+        first, *rest = pool.map(make, range(8))
+    assert all(share_tags(first, analyzer) for analyzer in rest)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows replaces no open file")
+def test_a_replaced_file_is_loaded_anew(morph, tmp_path):
+    path = Path(shutil.copy(morph.path, tmp_path))
+    old = Analyzer(path)
+    stat = path.stat()
+    new = tmp_path / "new.dict"
+    new.write_bytes(bytes(stat.st_size))
+    os.utime(new, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    new.replace(path)
+    with pytest.raises(ValueError, match="signature"):
+        Analyzer(path)
+    assert old.lemmatize(["gatos"]) == ["gato"]
+
+
+def test_a_copy_of_an_analyzer_is_the_analyzer(morph):
+    assert copy.copy(morph) is morph
+    assert copy.deepcopy([morph])[0] is morph
+
+
+def child_exit_code(pid):
+    """The exit code of a forked process, None if it hangs"""
+    deadline = time.monotonic() + 30
+    while (status := os.waitpid(pid, os.WNOHANG))[0] == 0:
+        if time.monotonic() > deadline:
+            os.kill(pid, 9)
+            os.waitpid(pid, 0)
+            return None
+        time.sleep(0.001)
+    return os.waitstatus_to_exitcode(status[1])
+
+
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
-def test_fork_while_building_the_models(morph):
+def test_fork_while_building_the_models(morph, tmp_path):
     # A process forked while another thread builds the models of an analyzer builds them itself
     # with that analyzer: a busy cell would leave it waiting for a thread it has not
-    import signal
-
+    path = shutil.copy(morph.path, tmp_path)
     stop = threading.Event()
     ready = threading.Event()
     shared = []
 
     def build():
-        while not stop.is_set():
-            analyzer = Analyzer(morph.path)
+        for number in itertools.count():
+            if stop.is_set():
+                break
+            # A file of another time is another file: its models are built anew
+            os.utime(path, (number, number))
+            analyzer = Analyzer(path)
             shared[:] = [analyzer]
             ready.set()
             analyzer.analyze_sentence(["Yo", "canto"])
@@ -2088,17 +2162,43 @@ def test_fork_while_building_the_models(morph):
                     and analyzer.analyze("zumbeábamos")[0].lemma == "zumbear"
                 )
                 os._exit(0 if ok else 1)
-            deadline = time.monotonic() + 30
-            while (status := os.waitpid(pid, os.WNOHANG))[0] == 0:
-                if time.monotonic() > deadline:
-                    os.kill(pid, signal.SIGKILL)
-                    os.waitpid(pid, 0)
-                    pytest.fail("the forked process waits for the models")
-                time.sleep(0.01)
-            assert os.waitstatus_to_exitcode(status[1]) == 0
+            assert child_exit_code(pid) == 0
     finally:
         stop.set()
         thread.join()
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+@pytest.mark.parametrize("words", [None, {"tiktokear": "bloguear"}])
+@pytest.mark.parametrize("pickled", [False, True])
+def test_fork_while_threads_take_an_analyzer(morph, tmp_path, words, pickled):
+    # A process forked while other threads take an analyzer does not wait for their locks
+    path = shutil.copy(morph.path, tmp_path)
+    analyzer = Analyzer(path, words=words)
+    data = pickle.dumps(analyzer)
+    stop = threading.Event()
+
+    def take():
+        return pickle.loads(data) if pickled else Analyzer(path, words=words)
+
+    def work():
+        while not stop.is_set():
+            take()
+
+    threads = [threading.Thread(target=work) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    try:
+        for _ in range(10):
+            pid = os.fork()
+            if pid == 0:
+                os._exit(0 if take().path == analyzer.path else 1)
+            assert child_exit_code(pid) == 0
+    finally:
+        stop.set()
+        for thread in threads:
+            thread.join()
 
 
 def test_dictionary_covers_common_words(morph):
@@ -2333,6 +2433,8 @@ def test_pickle_takes_the_analyzer_of_a_file(morph, tmp_path):
     gone_path.write_bytes(morph.path.read_bytes())
     data = pickle.dumps(Analyzer(gone_path).analyze_many(["gatos", "hablamos"]))
     gc.collect()
+    # The last dictionary keeps its file open, and Windows deletes no open file
+    Analyzer()
     gone_path.unlink()
     restored = pickle.loads(data)
     assert restored[0][0].inflect(Number="Sing") == "gato"
@@ -2341,6 +2443,7 @@ def test_pickle_takes_the_analyzer_of_a_file(morph, tmp_path):
     older_path.write_bytes(morph.path.read_bytes())
     data = pickle.dumps(Analyzer(older_path).analyze_many(["gatos"]))
     gc.collect()
+    Analyzer()
     replaced = tmp_path / "replaced.dict"
     content = bytearray(morph.path.read_bytes())
     content[8:12] = (4).to_bytes(4, "little")
