@@ -10,17 +10,17 @@ use std::io::{ErrorKind, Read};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError, Weak};
+use std::time::SystemTime;
 
 use pyo3::create_exception;
 use pyo3::exceptions::{
     PyAttributeError, PyLookupError, PyOSError, PyOverflowError, PyTypeError, PyValueError,
 };
-use pyo3::intern;
 use pyo3::prelude::*;
-use pyo3::sync::{MutexExt, PyOnceLock};
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{
-    PyByteArray, PyBytes, PyDict, PyFloat, PyInt, PyIterator, PyList, PyString, PyTuple,
+    PyBool, PyByteArray, PyBytes, PyDict, PyFloat, PyInt, PyIterator, PyList, PyString, PyTuple,
     PyWeakrefMethods, PyWeakrefReference,
 };
 
@@ -31,8 +31,8 @@ type TokenWords = Vec<(usize, Vec<String>)>;
 /// which other words would change
 fn fixed_ids(document: &Bound<'_, PyAny>) -> PyResult<bool> {
     let py = document.py();
-    for name in [intern!(py, "head"), intern!(py, "deps")] {
-        let column = document.call_method1(intern!(py, "column"), (name,))?;
+    for name in [&PyString::intern(py, "head"), &PyString::intern(py, "deps")] {
+        let column = document.call_method1(PyString::intern(py, "column"), (name,))?;
         for value in column.try_iter()? {
             if !value?.is_none() {
                 return Ok(true);
@@ -47,8 +47,8 @@ fn fixed_ids(document: &Bound<'_, PyAny>) -> PyResult<bool> {
 fn kept_words(document: &Bound<'_, PyAny>, count: usize) -> PyResult<Vec<bool>> {
     let py = document.py();
     let mut kept = vec![false; count];
-    for name in [intern!(py, "xpos"), intern!(py, "misc")] {
-        let column = document.call_method1(intern!(py, "column"), (name,))?;
+    for name in [&PyString::intern(py, "xpos"), &PyString::intern(py, "misc")] {
+        let column = document.call_method1(PyString::intern(py, "column"), (name,))?;
         for (word, value) in column.try_iter()?.enumerate() {
             let value = value?;
             if value.is_none() || word >= count {
@@ -70,6 +70,11 @@ const CHUNK: usize = 8192;
 /// `errno` of an invalid argument, the same on POSIX and in the C runtime of Windows
 const EINVAL: i32 = 22;
 
+/// Dictionaries loaded in the process
+static LOADED: Mutex<LoadedFiles> = Mutex::new(LoadedFiles {
+    files: Vec::new(),
+    last: None,
+});
 /// The analyzer of the dictionary of the package that pickle restores: one for the process
 static PACKAGE: PyOnceLock<Py<Analyzer>> = PyOnceLock::new();
 /// Analyzers of dictionary files that pickle saved or restored, by path; a weak reference lets an
@@ -87,6 +92,160 @@ const KEPT_ANALYZERS: usize = 2;
 static RESTORE_ANALYSIS: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 static RESTORE_ANALYZER: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 static RESTORE_ANALYSES_ANALYZER: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+/// The data of a mutex, taken only by a thread attached to the interpreter: fork waits for attached
+/// threads, so no process starts with a lock of a thread it does not have
+fn lock<'a, T>(py: Python<'_>, mutex: &'a Mutex<T>) -> MutexGuard<'a, T> {
+    loop {
+        match mutex.try_lock() {
+            Ok(guard) => return guard,
+            Err(TryLockError::Poisoned(poisoned)) => return poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => py.detach(std::thread::yield_now),
+        }
+    }
+}
+
+/// The value of a cell, made before the cell is taken: `get_or_init` takes it detached from the
+/// interpreter, and a process forked meanwhile would wait for the busy cell forever. PyO3 has such
+/// cells in `intern!` and in a path given to Python, so neither is used
+fn once<'a, T>(
+    py: Python<'_>,
+    cell: &'a PyOnceLock<T>,
+    make: impl FnOnce() -> PyResult<T>,
+) -> PyResult<&'a T> {
+    if let Some(known) = cell.get(py) {
+        return Ok(known);
+    }
+    let made = make()?;
+    // The value of another thread that was first stays
+    let _ = cell.set(py, made);
+    Ok(cell.get(py).expect("the cell is set"))
+}
+
+/// A dictionary file that analyzers share, with the tables of its tags
+struct DictionaryFile {
+    dictionary: Arc<esmorph::Dictionary>,
+    tags: Vec<Arc<Tag>>,
+    /// Numbers of the tags, for unpickling
+    tag_numbers: HashMap<Arc<Tag>, u16>,
+    /// The part of speech and the features of every tag for pickle, made once
+    tag_strings: PyOnceLock<Vec<(Py<PyString>, Py<PyString>)>>,
+    /// Values of every feature of the dictionary; a value that lists several (`Acc,Nom`) gives
+    /// each of them too
+    features: BTreeMap<String, BTreeSet<String>>,
+    /// `Dictionary::verify` has passed
+    verified: AtomicBool,
+}
+
+impl DictionaryFile {
+    fn new(dictionary: esmorph::Dictionary) -> Self {
+        let tags: Vec<Arc<Tag>> = dictionary
+            .ud_tags()
+            .map(|tag| {
+                Arc::new(Tag {
+                    pos: tag.pos().to_owned(),
+                    feats: tag.feats_string(),
+                })
+            })
+            .collect();
+        let mut features: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for tag in dictionary.ud_tags() {
+            for (name, value) in tag.feats() {
+                let values = features.entry(name.to_owned()).or_default();
+                values.insert(value.to_owned());
+                values.extend(value.split(',').map(str::to_owned));
+            }
+        }
+        let tag_numbers = (tags.iter().enumerate())
+            .filter_map(|(ud, tag)| Some((Arc::clone(tag), u16::try_from(ud).ok()?)))
+            .collect();
+        DictionaryFile {
+            dictionary: Arc::new(dictionary),
+            tags,
+            tag_numbers,
+            tag_strings: PyOnceLock::new(),
+            features,
+            verified: AtomicBool::new(false),
+        }
+    }
+
+    /// Verifies the dictionary, once
+    fn verify(&self) -> Result<(), esmorph::Error> {
+        if !self.verified.load(Ordering::Relaxed) {
+            self.dictionary.verify()?;
+            self.verified.store(true, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+}
+
+/// The dictionaries of the files that analyzers use, and the last one taken: it stays loaded
+/// without analyzers, or an analyzer made for one call would load it every time
+struct LoadedFiles {
+    files: Vec<(FileKey, Weak<DictionaryFile>)>,
+    last: Option<Arc<DictionaryFile>>,
+}
+
+/// A file as it is now: a file replaced or written again is another one
+#[derive(Clone, PartialEq, Eq)]
+struct FileKey {
+    id: FileId,
+    size: u64,
+    modified: Option<SystemTime>,
+    created: Option<SystemTime>,
+}
+
+/// The device and the number of the file: a symbolic link leads to the same file
+#[cfg(unix)]
+type FileId = (u64, u64);
+
+#[cfg(not(unix))]
+type FileId = PathBuf;
+
+impl FileKey {
+    fn new(path: &Path) -> Option<Self> {
+        let metadata = std::fs::metadata(path).ok()?;
+        #[cfg(unix)]
+        let id = {
+            use std::os::unix::fs::MetadataExt;
+            (metadata.dev(), metadata.ino())
+        };
+        #[cfg(not(unix))]
+        let id = std::fs::canonicalize(path).ok()?;
+        Some(FileKey {
+            id,
+            size: metadata.len(),
+            modified: metadata.modified().ok(),
+            created: metadata.created().ok(),
+        })
+    }
+}
+
+/// The dictionary of the file `key` that the process has; `loaded` becomes it if there is none
+fn shared_file(
+    py: Python<'_>,
+    key: &FileKey,
+    loaded: Option<Arc<DictionaryFile>>,
+) -> Option<Arc<DictionaryFile>> {
+    let mut known = lock(py, &LOADED);
+    let found = (known.files.iter())
+        .find(|(file, _)| file == key)
+        .and_then(|(_, dictionary)| dictionary.upgrade());
+    let dictionary = match found {
+        Some(dictionary) => dictionary,
+        None => {
+            let loaded = loaded?;
+            (known.files).retain(|(_, dictionary)| dictionary.strong_count() > 0);
+            known.files.push((key.clone(), Arc::downgrade(&loaded)));
+            loaded
+        }
+    };
+    let previous = known.last.replace(Arc::clone(&dictionary));
+    // Another dictionary is let go after the lock: freeing it takes a while
+    drop(known);
+    drop(previous);
+    Some(dictionary)
+}
 
 create_exception!(
     esmorph,
@@ -210,7 +369,7 @@ impl Analysis {
     /// Part of speech and features of the analysis
     fn tag(&self) -> &Tag {
         match &self.tag {
-            AnalysisTag::Dictionary(ud) => &self.handle.analyzer.get().tags[usize::from(*ud)],
+            AnalysisTag::Dictionary(ud) => &self.handle.analyzer.get().file.tags[usize::from(*ud)],
             AnalysisTag::Own(tag) => tag,
         }
     }
@@ -388,10 +547,10 @@ impl Analysis {
             let mut parts: Vec<&str> = given.split(',').collect();
             parts.sort_unstable();
             let value = parts.join(",");
-            let Some(values) = analyzer.features.get(&name) else {
+            let Some(values) = analyzer.file.features.get(&name) else {
                 return Err(PyValueError::new_err(format!(
                     "Unknown UD feature {name}; the dictionary has {}",
-                    listed(analyzer.features.keys())
+                    listed(analyzer.file.features.keys())
                 )));
             };
             if !values.contains(&value) {
@@ -445,13 +604,19 @@ impl Analysis {
         ))
     }
 
-    fn __eq__(&self, other: &Bound<'_, Self>) -> bool {
+    /// The type is checked here: PyO3 would make an error of it, and the first one takes a cell (see [`once`])
+    fn __eq__(&self, other: &Bound<'_, PyAny>) -> Py<PyAny> {
+        let py = other.py();
+        let Ok(other) = other.cast::<Self>() else {
+            return py.NotImplemented();
+        };
         let other = other.get();
-        self.word == other.word
+        let equal = self.word == other.word
             && self.lemma == other.lemma
             && self.tag() == other.tag()
             && self.words == other.words
-            && self.source == other.source
+            && self.source == other.source;
+        PyBool::new(py, equal).to_owned().into_any().unbind()
     }
 
     fn __hash__(&self) -> u64 {
@@ -480,7 +645,7 @@ impl Analysis {
         // One object for every string that analyses share: pickle writes it once
         let (pos, feats) = match &self.tag {
             AnalysisTag::Dictionary(ud) => {
-                let (pos, feats) = &Analyzer::tag_strings(analyzer.bind(py))[usize::from(*ud)];
+                let (pos, feats) = &Analyzer::tag_strings(analyzer.bind(py))?[usize::from(*ud)];
                 (pos.clone_ref(py), feats.clone_ref(py))
             }
             AnalysisTag::Own(tag) => (
@@ -588,14 +753,14 @@ fn _analysis(
     let tag = Tag { pos, feats };
     // A pickle of an earlier version may have the features in another order: those of ordinals
     // had `Number` last
-    let ud = (this.tag_numbers.get(&tag).copied()).or_else(|| {
+    let ud = (this.file.tag_numbers.get(&tag).copied()).or_else(|| {
         let mut feats: Vec<&str> = tag.feats.split('|').collect();
         feats.sort_by_cached_key(|feat| feat.split('=').next().unwrap_or_default().to_lowercase());
         let sorted = Tag {
             pos: tag.pos.clone(),
             feats: feats.join("|"),
         };
-        this.tag_numbers.get(&sorted).copied()
+        this.file.tag_numbers.get(&sorted).copied()
     });
     let handle = Analyzer::handle(&analyzer);
     let tag = match ud {
@@ -661,8 +826,7 @@ fn known_own(
     let Some(text) = words.and_then(|words| words.cast::<PyString>().ok()) else {
         return Ok(None);
     };
-    let known: Vec<Bound<'_, Analyzer>> = (OWN.lock_py_attached(py))
-        .unwrap_or_else(PoisonError::into_inner)
+    let known: Vec<Bound<'_, Analyzer>> = lock(py, &OWN)
         .iter()
         .filter(|own| own.path == *path)
         .filter_map(|own| own.analyzer.bind(py).upgrade())
@@ -670,7 +834,7 @@ fn known_own(
         .collect();
     // The texts are compared after the lock: making one runs code of Python
     for analyzer in known {
-        if analyzer.get().words_text(py).bind(py).as_any().eq(text)? {
+        if analyzer.get().words_text(py)?.bind(py).as_any().eq(text)? {
             verified(&analyzer, verify)?;
             return Ok(Some(analyzer.unbind()));
         }
@@ -694,8 +858,7 @@ fn with_own_words(
     verify: bool,
     words: OwnWordList,
 ) -> PyResult<Py<Analyzer>> {
-    let found = (OWN.lock_py_attached(py))
-        .unwrap_or_else(PoisonError::into_inner)
+    let found = lock(py, &OWN)
         .iter()
         .filter(|own| own.path == path && *own.words == words)
         .find_map(|own| own.analyzer.bind(py).upgrade());
@@ -705,9 +868,7 @@ fn with_own_words(
             // The analyzer is made without the lock: adding many words lets other threads run
             let analyzer = Bound::new(py, Analyzer::create(py, path, verify, words)?)?;
             Analyzer::saved_path(&analyzer)?;
-            let mut kept = KEPT
-                .lock_py_attached(py)
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut kept = lock(py, &KEPT);
             let dropped = (kept.len() == KEPT_ANALYZERS)
                 .then(|| kept.pop_front())
                 .flatten();
@@ -780,15 +941,6 @@ fn _analyses_analyzer(
     }
 }
 
-/// The checksum in the header of a dictionary file
-fn file_checksum(path: &Path) -> Option<u32> {
-    let mut header = [0; 16];
-    (File::open(path).and_then(|mut file| file.read_exact(&mut header))).ok()?;
-    Some(u32::from_le_bytes([
-        header[12], header[13], header[14], header[15],
-    ]))
-}
-
 /// Whether the file is a dictionary of another version of the format
 fn other_version(path: &Path) -> bool {
     let mut header = [0; 12];
@@ -800,12 +952,12 @@ fn other_version(path: &Path) -> bool {
 /// with `verify` its dictionary is verified, once
 fn shared(py: Python<'_>, path: Option<PathBuf>, verify: bool) -> PyResult<Py<Analyzer>> {
     let analyzer = match path {
-        None => (PACKAGE
-            .get_or_try_init(py, || Py::new(py, Analyzer::new(py, None, false, None)?))?)
+        None => once(py, &PACKAGE, || {
+            Py::new(py, Analyzer::new(py, None, false, None)?)
+        })?
         .clone_ref(py),
         Some(path) => {
-            let known = (FILES.lock_py_attached(py))
-                .unwrap_or_else(PoisonError::into_inner)
+            let known = lock(py, &FILES)
                 .get(&path)
                 .and_then(|reference| reference.bind(py).upgrade());
             match known {
@@ -827,7 +979,7 @@ fn shared(py: Python<'_>, path: Option<PathBuf>, verify: bool) -> PyResult<Py<An
 fn verified(analyzer: &Bound<'_, Analyzer>, verify: bool) -> PyResult<()> {
     let (py, this) = (analyzer.py(), analyzer.get());
     if verify && !this.verified.load(Ordering::Relaxed) {
-        py.detach(|| this.dictionary.verify())
+        py.detach(|| this.file.verify())
             .map_err(|err| load_error(&this.path, err))?;
         this.verified.store(true, Ordering::Relaxed);
         if let Some(saved) = this.saved_for_analyses.get(py) {
@@ -848,8 +1000,8 @@ fn verified(analyzer: &Bound<'_, Analyzer>, verify: bool) -> PyResult<()> {
 ///     or an older spelling of a word of the dictionary (`trabajao`, `caridá`, `juerza`,
 ///     `estranjero`; `perdío` is `perdido`, not `perdió`); other tokens get the analyses of rules
 ///     (punctuation, symbols, numbers, Roman numerals and names), and other lowercase words are
-///     guessed. The dictionary is loaded once
-///     when the analyzer is created; an analyzer can be used from several threads
+///     guessed. Analyzers of one dictionary file share the dictionary, and the last one stays
+///     loaded without analyzers; an analyzer can be used from several threads
 ///
 /// Arguments:
 ///     path (str | os.PathLike | None): Path to a dictionary file; by default the dictionary of the
@@ -883,13 +1035,10 @@ fn verified(analyzer: &Bound<'_, Analyzer>, verify: bool) -> PyResult<()> {
 ///     ['hablar']
 #[pyclass(frozen, weakref, module = "esmorph")]
 struct Analyzer {
+    /// The dictionary of the file, or its copy with own words: they share the mapped file and the
+    /// context model
     dictionary: Arc<esmorph::Dictionary>,
-    tags: Vec<Arc<Tag>>,
-    /// Numbers of the tags, for unpickling
-    tag_numbers: HashMap<Arc<Tag>, u16>,
-    /// Values of every feature of the dictionary; a value that lists several (`Acc,Nom`) gives
-    /// each of them too
-    features: BTreeMap<String, BTreeSet<String>>,
+    file: Arc<DictionaryFile>,
     path: PathBuf,
     /// The path was given: otherwise pickle does not keep it, and another environment takes the
     /// dictionary of its own package
@@ -898,17 +1047,12 @@ struct Analyzer {
     saved: PyOnceLock<Option<Py<PyAny>>>,
     /// The analyzer of its analyses in pickle, made once: one object for all analyses of a list
     saved_for_analyses: PyOnceLock<Py<SavedAnalyzer>>,
-    /// The part of speech and the features of every tag for pickle, made once
-    tag_strings: PyOnceLock<Vec<(Py<PyString>, Py<PyString>)>>,
-    /// The dictionary is verified: pickle keeps it
+    /// The analyzer was asked to verify its dictionary: pickle keeps it
     verified: AtomicBool,
     /// Own words with their samples and parts of speech, in the order given
     words: Arc<OwnWordList>,
     /// The own words for pickle, made once: one object for the analyzer and all its analyses
     words_text: PyOnceLock<Py<PyString>>,
-    /// The analyzer of the dictionary whose copy has the own words, kept: they share the mapped
-    /// file and the context model, and unpickling its analyses finds it
-    _base: Option<Py<Analyzer>>,
 }
 
 /// Own words, their samples and the parts of speech of the samples in the order given: the fields
@@ -1017,7 +1161,7 @@ fn own_words(words: Option<&Bound<'_, PyAny>>) -> PyResult<OwnWordList> {
     };
     let wrong = || PyTypeError::new_err("words must map strings to strings or pairs of strings");
     let items = words
-        .call_method0(intern!(words.py(), "items"))
+        .call_method0(PyString::intern(words.py(), "items"))
         .map_err(|_| wrong())?;
     let mut own = OwnWordList::default();
     for item in items.try_iter()? {
@@ -1050,6 +1194,14 @@ impl Analyzer {
         Analyzer::create(py, path, verify, words)
     }
 
+    fn __copy__(slf: Bound<'_, Self>) -> Bound<'_, Self> {
+        slf
+    }
+
+    fn __deepcopy__<'py>(slf: Bound<'py, Self>, _memo: &Bound<'py, PyAny>) -> Bound<'py, Self> {
+        slf
+    }
+
     fn __reduce__<'py>(
         slf: &Bound<'py, Self>,
     ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyTuple>)> {
@@ -1064,14 +1216,15 @@ impl Analyzer {
         if this.words.is_empty() {
             return Ok((restore, (path, verified).into_pyobject(py)?));
         }
-        let words = this.words_text(py);
+        let words = this.words_text(py)?;
         Ok((restore, (path, verified, words).into_pyobject(py)?))
     }
 
     /// Path to the dictionary file
     #[getter]
-    fn path(&self) -> PathBuf {
-        self.path.clone()
+    fn path<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        py.import("pathlib")?
+            .call_method1("Path", (self.path.as_os_str(),))
     }
 
     /// Analyses of a word form
@@ -1346,8 +1499,8 @@ impl Analyzer {
         document: &Bound<'py, PyAny>,
         context: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let column = document_attribute(document, intern!(py, "column"))?;
-        let set_columns = document_attribute(document, intern!(py, "set_columns"))?;
+        let column = document_attribute(document, &PyString::intern(py, "column"))?;
+        let set_columns = document_attribute(document, &PyString::intern(py, "set_columns"))?;
         let mut words = Words::new(&column.call1(("form",))?)?;
         let mut forms = Vec::new();
         while words.next_chunk()? {
@@ -1408,7 +1561,7 @@ impl Analyzer {
         // An object without with_words keeps its words, as does a document with heads or enhanced
         // dependencies, which refer to the numbers of words, and a token whose word has XPOS or
         // MISC that other words would lose
-        let split = document.hasattr(intern!(py, "with_words"))? && !fixed_ids(document)?;
+        let split = document.hasattr(PyString::intern(py, "with_words"))? && !fixed_ids(document)?;
         let kept = match split {
             true => kept_words(document, forms.len())?,
             false => Vec::new(),
@@ -1428,7 +1581,7 @@ impl Analyzer {
         }
         // The new document is made before the given one is filled, so it copies no columns; a
         // document with heads, enhanced dependencies or empty nodes keeps its words
-        let other = match document.call_method1(intern!(py, "with_words"), (mapping,)) {
+        let other = match document.call_method1(PyString::intern(py, "with_words"), (mapping,)) {
             Ok(other) => Some(other),
             Err(err) if err.is_instance_of::<PyValueError>(py) => None,
             Err(err) => return Err(err),
@@ -1436,7 +1589,7 @@ impl Analyzer {
         set_columns.call((), Some(&whole))?;
         match other {
             Some(other) => {
-                other.call_method(intern!(py, "set_columns"), (), Some(&columns))?;
+                other.call_method(PyString::intern(py, "set_columns"), (), Some(&columns))?;
                 Ok(other)
             }
             None => Ok(document.clone()),
@@ -1527,8 +1680,8 @@ impl Analyzer {
         let info = PyDict::new(py);
         // The description is JSON of the builder; another one has none of these keys
         let meta = py
-            .import(intern!(py, "json"))?
-            .call_method1(intern!(py, "loads"), (self.dictionary.meta(),));
+            .import(PyString::intern(py, "json"))?
+            .call_method1(PyString::intern(py, "loads"), (self.dictionary.meta(),));
         // Only values of the types that the description promises are given
         let text = |value: &Bound<'_, PyAny>| value.is_instance_of::<PyString>();
         // The release and the treebanks of the training of the context model, as of the counts
@@ -1708,9 +1861,9 @@ impl Analyzer {
             py.check_signals()?;
         }
         let names = [
-            intern!(py, "lemma"),
-            intern!(py, "upos"),
-            intern!(py, "feats"),
+            &PyString::intern(py, "lemma"),
+            &PyString::intern(py, "upos"),
+            &PyString::intern(py, "feats"),
         ];
         let dict = |lists: [&Bound<'py, PyList>; 3]| -> PyResult<Bound<'py, PyDict>> {
             let columns = PyDict::new(py);
@@ -1726,10 +1879,10 @@ impl Analyzer {
         // of the whole instead of their rows; the rows between such tokens are copied by slices
         let whole = [PyList::empty(py), PyList::empty(py), PyList::empty(py)];
         let split_columns = [&lemmas, &parts, &feats];
-        let extend = intern!(py, "extend");
+        let extend = PyString::intern(py, "extend");
         let copy = |start: usize, end: usize| -> PyResult<()> {
             for (list, from) in whole.iter().zip(split_columns) {
-                list.call_method1(extend, (from.get_slice(start, end),))?;
+                list.call_method1(&extend, (from.get_slice(start, end),))?;
             }
             Ok(())
         };
@@ -1754,128 +1907,88 @@ impl Analyzer {
         ))
     }
 
-    /// An analyzer of the dictionary of the package or of the file at `path` with own words
-    /// `words`: they go to a copy of the dictionary of the analyzer of the file that the process
-    /// shares
+    /// An analyzer of the dictionary of the package or of the file at `path`, with own words
+    /// `words` in a copy of it
     fn create(
         py: Python<'_>,
         path: Option<PathBuf>,
         verify: bool,
         words: OwnWordList,
     ) -> PyResult<Self> {
-        if words.is_empty() {
-            return Analyzer::load(py, path, verify);
-        }
         let explicit = path.is_some();
-        let path = path.map(|path| std::path::absolute(&path).unwrap_or(path));
-        let mut base = shared(py, path.clone(), verify)?;
-        // A file built again since the shared analyzer loaded it is loaded anew
-        if let Some(path) = path
-            && file_checksum(&path).is_some_and(|sum| sum != base.get().dictionary.checksum())
-        {
-            base = Py::new(py, Analyzer::load(py, Some(path), verify)?)?;
-        }
-        let this = base.get();
-        let samples = words.iter().map(|(word, sample, pos)| {
-            let sample = match pos {
-                Some(pos) => esmorph::Sample::from((sample, pos)),
-                None => esmorph::Sample::from(sample),
-            };
-            (word, sample)
-        });
-        // Many words take a while: other threads run meanwhile
-        let dictionary = (py.detach(|| (*this.dictionary).clone().with_words(samples)))
-            .map_err(|err| PyValueError::new_err(err.to_string()))?;
-        Ok(Analyzer {
-            dictionary: Arc::new(dictionary),
-            tags: this.tags.clone(),
-            tag_numbers: this.tag_numbers.clone(),
-            features: this.features.clone(),
-            path: this.path.clone(),
-            explicit,
-            saved: PyOnceLock::new(),
-            saved_for_analyses: PyOnceLock::new(),
-            tag_strings: PyOnceLock::new(),
-            verified: AtomicBool::new(this.verified.load(Ordering::Relaxed)),
-            words: Arc::new(words),
-            words_text: PyOnceLock::new(),
-            _base: Some(base),
-        })
-    }
-
-    /// An analyzer of the dictionary of the package or of the file at `path`, loaded anew
-    fn load(py: Python<'_>, path: Option<PathBuf>, verify: bool) -> PyResult<Self> {
-        let explicit = path.is_some();
-
         let path = match path {
             // An absolute path: pickle may restore the analyzer in another working directory
             Some(path) => std::path::absolute(&path).unwrap_or(path),
             None => default_path(py)?,
         };
+        let file = Analyzer::file(py, &path)?;
+        if verify && let Err(err) = py.detach(|| file.verify()) {
+            // A rejected file does not stay open: on Windows it could be neither replaced nor deleted
+            (lock(py, &LOADED).last).take_if(|last| Arc::ptr_eq(last, &file));
+            return Err(load_error(&path, err));
+        }
+        let mut dictionary = Arc::clone(&file.dictionary);
+        if !words.is_empty() {
+            let samples = words.iter().map(|(word, sample, pos)| {
+                let sample = match pos {
+                    Some(pos) => esmorph::Sample::from((sample, pos)),
+                    None => esmorph::Sample::from(sample),
+                };
+                (word, sample)
+            });
+            // Many words take a while: other threads run meanwhile
+            let copy = py
+                .detach(|| (*file.dictionary).clone().with_words(samples))
+                .map_err(|err| PyValueError::new_err(err.to_string()))?;
+            dictionary = Arc::new(copy);
+        }
+        Ok(Analyzer {
+            dictionary,
+            file,
+            path,
+            explicit,
+            saved: PyOnceLock::new(),
+            saved_for_analyses: PyOnceLock::new(),
+            verified: AtomicBool::new(verify),
+            words: Arc::new(words),
+            words_text: PyOnceLock::new(),
+        })
+    }
+
+    /// The dictionary of the file at `path`, loaded unless the process has it
+    fn file(py: Python<'_>, path: &Path) -> PyResult<Arc<DictionaryFile>> {
         if path.as_os_str().as_encoded_bytes().contains(&0) {
             return Err(PyValueError::new_err(
                 "The path to the dictionary has a NUL character",
             ));
         }
         // Opening a pipe or a device would wait for its writer
-        if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file() && !meta.is_dir()) {
+        if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file() && !meta.is_dir()) {
             return Err(PyOSError::new_err((
                 EINVAL,
                 "The path to the dictionary is not a file",
                 path.display().to_string(),
             )));
         }
-        let dictionary = py
-            .detach(|| {
-                let dictionary = esmorph::Dictionary::open(&path)?;
-                if verify {
-                    dictionary.verify()?;
-                }
-                Ok(dictionary)
-            })
-            .map_err(|err| load_error(&path, err))?;
-        let tags: Vec<Arc<Tag>> = dictionary
-            .ud_tags()
-            .map(|tag| {
-                Arc::new(Tag {
-                    pos: tag.pos().to_owned(),
-                    feats: tag.feats_string(),
-                })
-            })
-            .collect();
-        let mut features: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for tag in dictionary.ud_tags() {
-            for (name, value) in tag.feats() {
-                let values = features.entry(name.to_owned()).or_default();
-                values.insert(value.to_owned());
-                values.extend(value.split(',').map(str::to_owned));
-            }
+        let key = FileKey::new(path);
+        if let Some(file) = key.as_ref().and_then(|key| shared_file(py, key, None)) {
+            return Ok(file);
         }
-        let tag_numbers = (tags.iter().enumerate())
-            .filter_map(|(ud, tag)| Some((Arc::clone(tag), u16::try_from(ud).ok()?)))
-            .collect();
-        Ok(Analyzer {
-            dictionary: Arc::new(dictionary),
-            tags,
-            tag_numbers,
-            features,
-            path,
-            explicit,
-            saved: PyOnceLock::new(),
-            saved_for_analyses: PyOnceLock::new(),
-            tag_strings: PyOnceLock::new(),
-            verified: AtomicBool::new(verify),
-            words: Arc::default(),
-            words_text: PyOnceLock::new(),
-            _base: None,
-        })
+        let file = py
+            .detach(|| esmorph::Dictionary::open(path).map(DictionaryFile::new))
+            .map_err(|err| load_error(path, err))?;
+        let file = Arc::new(file);
+        // Another thread may have loaded it meanwhile
+        let shared = key.and_then(|key| shared_file(py, &key, Some(Arc::clone(&file))));
+        Ok(shared.unwrap_or(file))
     }
 
     /// The own words for pickle, made once
-    fn words_text(&self, py: Python<'_>) -> Py<PyString> {
-        (self.words_text)
-            .get_or_init(py, || PyString::new(py, &self.words.text()).unbind())
-            .clone_ref(py)
+    fn words_text(&self, py: Python<'_>) -> PyResult<Py<PyString>> {
+        let text = once(py, &self.words_text, || {
+            Ok(PyString::new(py, &self.words.text()).unbind())
+        })?;
+        Ok(text.clone_ref(py))
     }
 
     /// The handle of the analyzer for the analyses of this thread: one per analyzer and thread
@@ -1919,13 +2032,11 @@ impl Analyzer {
     fn saved_path(analyzer: &Bound<'_, Analyzer>) -> PyResult<SavedPath> {
         let py = analyzer.py();
         let this = analyzer.get();
-        let saved = this.saved.get_or_try_init(py, || -> PyResult<_> {
+        let saved = once(py, &this.saved, || {
             // An analyzer with own words is found by them and its path, not as one of its file
             if !this.words.is_empty() {
                 let reference = PyWeakrefReference::new(analyzer)?.unbind();
-                let mut own = OWN
-                    .lock_py_attached(py)
-                    .unwrap_or_else(PoisonError::into_inner);
+                let mut own = lock(py, &OWN);
                 own.retain(|known| known.analyzer.bind(py).upgrade().is_some());
                 own.push(OwnAnalyzer {
                     path: this.explicit.then(|| this.path.clone()),
@@ -1939,12 +2050,8 @@ impl Analyzer {
             // A string, as a path of `pathlib` of one system does not unpickle on another
             let path = this.path.as_os_str().into_pyobject(py)?.into_any().unbind();
             if this.words.is_empty() {
-                // Python objects are made before the lock: the code they run may wait for another
-                // thread, and the lock is taken detached from the interpreter
                 let reference = PyWeakrefReference::new(analyzer)?.unbind();
-                let mut files = FILES
-                    .lock_py_attached(py)
-                    .unwrap_or_else(PoisonError::into_inner);
+                let mut files = lock(py, &FILES);
                 files.retain(|_, known| known.bind(py).upgrade().is_some());
                 files.insert(this.path.clone(), reference);
             }
@@ -1954,18 +2061,20 @@ impl Analyzer {
     }
 
     /// The part of speech and the features of every tag as strings of Python, made once
-    fn tag_strings<'a>(analyzer: &'a Bound<'_, Analyzer>) -> &'a [(Py<PyString>, Py<PyString>)] {
+    fn tag_strings<'a>(
+        analyzer: &'a Bound<'_, Analyzer>,
+    ) -> PyResult<&'a Vec<(Py<PyString>, Py<PyString>)>> {
         let py = analyzer.py();
         let this = analyzer.get();
-        this.tag_strings.get_or_init(py, || {
-            (this.tags.iter())
+        once(py, &this.file.tag_strings, || {
+            Ok((this.file.tags.iter())
                 .map(|tag| {
                     (
                         PyString::new(py, &tag.pos).unbind(),
                         PyString::new(py, &tag.feats).unbind(),
                     )
                 })
-                .collect()
+                .collect())
         })
     }
 
@@ -1973,11 +2082,11 @@ impl Analyzer {
     fn saved_for_analyses(analyzer: &Bound<'_, Analyzer>) -> PyResult<Py<SavedAnalyzer>> {
         let py = analyzer.py();
         let this = analyzer.get();
-        let saved = this.saved_for_analyses.get_or_try_init(py, || {
+        let saved = once(py, &this.saved_for_analyses, || {
             let path = Analyzer::saved_path(analyzer)?.and(Some(this.path.clone().into()));
             let words = match this.words.is_empty() {
                 true => None,
-                false => Some(this.words_text(py)),
+                false => Some(this.words_text(py)?),
             };
             Py::new(
                 py,
@@ -2004,7 +2113,7 @@ impl Analyzer {
     ) -> PyResult<Vec<Py<Analysis>>> {
         analyses
             .into_iter()
-            .filter(|analysis| usize::from(analysis.ud) < self.tags.len())
+            .filter(|analysis| usize::from(analysis.ud) < self.file.tags.len())
             .map(|analysis| Analysis {
                 tag: AnalysisTag::Dictionary(analysis.ud),
                 source: analysis.source.as_str(),
@@ -2043,8 +2152,8 @@ fn restorer<'py>(
     cell: &'static PyOnceLock<Py<PyAny>>,
     name: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let function = cell.get_or_try_init(py, || {
-        PyResult::Ok(py.import("esmorph._esmorph")?.getattr(name)?.unbind())
+    let function = once(py, cell, || {
+        Ok(py.import("esmorph._esmorph")?.getattr(name)?.unbind())
     })?;
     Ok(function.bind(py).clone())
 }
@@ -2184,8 +2293,8 @@ impl<'py> Words<'py> {
 /// the document is one sentence
 fn sentence_starts(document: &Bound<'_, PyAny>, count: usize) -> PyResult<Vec<usize>> {
     let py = document.py();
-    let name = intern!(py, "sentences");
-    if !document.hasattr(name)? {
+    let name = PyString::intern(py, "sentences");
+    if !document.hasattr(&name)? {
         return Ok(vec![0]);
     }
     let sentences = document.getattr(name)?;
@@ -2196,12 +2305,12 @@ fn sentence_starts(document: &Bound<'_, PyAny>, count: usize) -> PyResult<Vec<us
     };
     let mut starts = Vec::new();
     for sentence in sentences.try_iter()? {
-        let words = sentence_attribute(&sentence?, intern!(py, "words"))?;
+        let words = sentence_attribute(&sentence?, &PyString::intern(py, "words"))?;
         // A sentence without words starts nothing
         let Some(word) = words.try_iter()?.next() else {
             continue;
         };
-        let index = sentence_attribute(&word?, intern!(py, "index"))?;
+        let index = sentence_attribute(&word?, &PyString::intern(py, "index"))?;
         let index: usize = match index.extract::<isize>() {
             Err(err) if err.is_instance_of::<PyOverflowError>(py) => return Err(unordered()),
             Err(_) => return Err(type_error("The index of a word must be an integer", &index)),
@@ -2228,16 +2337,18 @@ fn multiword_tokens(
         )
     };
     let (mut tokens, mut next) = (Vec::new(), 0);
-    for token in document_attribute(document, intern!(py, "multiword_tokens"))?.try_iter()? {
+    for token in
+        document_attribute(document, &PyString::intern(py, "multiword_tokens"))?.try_iter()?
+    {
         let token = token?;
-        let text = token_attribute(&token, intern!(py, "text"))?;
+        let text = token_attribute(&token, &PyString::intern(py, "text"))?;
         let Ok(text) = text.cast::<PyString>() else {
             return Err(type_error("The text of a token must be a string", &text));
         };
         let text = lossy(text)?.0;
         let mut range: Option<Range<usize>> = None;
-        for word in token_attribute(&token, intern!(py, "words"))?.try_iter()? {
-            let index = token_attribute(&word?, intern!(py, "index"))?;
+        for word in token_attribute(&token, &PyString::intern(py, "words"))?.try_iter()? {
+            let index = token_attribute(&word?, &PyString::intern(py, "index"))?;
             let index: usize = match index.extract::<isize>() {
                 // An index past isize is out of the document
                 Err(err) if err.is_instance_of::<PyOverflowError>(py) => return Err(unordered()),
