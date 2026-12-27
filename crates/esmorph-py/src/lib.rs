@@ -106,6 +106,22 @@ fn lock<'a, T>(py: Python<'_>, mutex: &'a Mutex<T>) -> MutexGuard<'a, T> {
     }
 }
 
+/// The value of a cell, made before the cell is taken: `get_or_init` takes it detached from the
+/// interpreter, and a process forked meanwhile would wait for the busy cell forever
+fn once<'a, T>(
+    py: Python<'_>,
+    cell: &'a PyOnceLock<T>,
+    make: impl FnOnce() -> PyResult<T>,
+) -> PyResult<&'a T> {
+    if let Some(known) = cell.get(py) {
+        return Ok(known);
+    }
+    let made = make()?;
+    // The value of another thread that was first stays
+    let _ = cell.set(py, made);
+    Ok(cell.get(py).expect("the cell is set"))
+}
+
 /// A dictionary file that analyzers share, with the tables of its tags
 struct DictionaryFile {
     dictionary: Arc<esmorph::Dictionary>,
@@ -623,7 +639,7 @@ impl Analysis {
         // One object for every string that analyses share: pickle writes it once
         let (pos, feats) = match &self.tag {
             AnalysisTag::Dictionary(ud) => {
-                let (pos, feats) = &Analyzer::tag_strings(analyzer.bind(py))[usize::from(*ud)];
+                let (pos, feats) = &Analyzer::tag_strings(analyzer.bind(py))?[usize::from(*ud)];
                 (pos.clone_ref(py), feats.clone_ref(py))
             }
             AnalysisTag::Own(tag) => (
@@ -812,7 +828,7 @@ fn known_own(
         .collect();
     // The texts are compared after the lock: making one runs code of Python
     for analyzer in known {
-        if analyzer.get().words_text(py).bind(py).as_any().eq(text)? {
+        if analyzer.get().words_text(py)?.bind(py).as_any().eq(text)? {
             verified(&analyzer, verify)?;
             return Ok(Some(analyzer.unbind()));
         }
@@ -930,8 +946,9 @@ fn other_version(path: &Path) -> bool {
 /// with `verify` its dictionary is verified, once
 fn shared(py: Python<'_>, path: Option<PathBuf>, verify: bool) -> PyResult<Py<Analyzer>> {
     let analyzer = match path {
-        None => (PACKAGE
-            .get_or_try_init(py, || Py::new(py, Analyzer::new(py, None, false, None)?))?)
+        None => once(py, &PACKAGE, || {
+            Py::new(py, Analyzer::new(py, None, false, None)?)
+        })?
         .clone_ref(py),
         Some(path) => {
             let known = lock(py, &FILES)
@@ -1193,7 +1210,7 @@ impl Analyzer {
         if this.words.is_empty() {
             return Ok((restore, (path, verified).into_pyobject(py)?));
         }
-        let words = this.words_text(py);
+        let words = this.words_text(py)?;
         Ok((restore, (path, verified, words).into_pyobject(py)?))
     }
 
@@ -1883,9 +1900,10 @@ impl Analyzer {
             None => default_path(py)?,
         };
         let file = Analyzer::file(py, &path)?;
-        if verify {
-            py.detach(|| file.verify())
-                .map_err(|err| load_error(&path, err))?;
+        if verify && let Err(err) = py.detach(|| file.verify()) {
+            // A rejected file does not stay open: on Windows it could be neither replaced nor deleted
+            (lock(py, &LOADED).last).take_if(|last| Arc::ptr_eq(last, &file));
+            return Err(load_error(&path, err));
         }
         let mut dictionary = Arc::clone(&file.dictionary);
         if !words.is_empty() {
@@ -1944,10 +1962,11 @@ impl Analyzer {
     }
 
     /// The own words for pickle, made once
-    fn words_text(&self, py: Python<'_>) -> Py<PyString> {
-        (self.words_text)
-            .get_or_init(py, || PyString::new(py, &self.words.text()).unbind())
-            .clone_ref(py)
+    fn words_text(&self, py: Python<'_>) -> PyResult<Py<PyString>> {
+        let text = once(py, &self.words_text, || {
+            Ok(PyString::new(py, &self.words.text()).unbind())
+        })?;
+        Ok(text.clone_ref(py))
     }
 
     /// The handle of the analyzer for the analyses of this thread: one per analyzer and thread
@@ -1991,7 +2010,7 @@ impl Analyzer {
     fn saved_path(analyzer: &Bound<'_, Analyzer>) -> PyResult<SavedPath> {
         let py = analyzer.py();
         let this = analyzer.get();
-        let saved = this.saved.get_or_try_init(py, || -> PyResult<_> {
+        let saved = once(py, &this.saved, || {
             // An analyzer with own words is found by them and its path, not as one of its file
             if !this.words.is_empty() {
                 let reference = PyWeakrefReference::new(analyzer)?.unbind();
@@ -2009,8 +2028,6 @@ impl Analyzer {
             // A string, as a path of `pathlib` of one system does not unpickle on another
             let path = this.path.as_os_str().into_pyobject(py)?.into_any().unbind();
             if this.words.is_empty() {
-                // Python objects are made before the lock: the code they run may wait for another
-                // thread, and the lock is taken detached from the interpreter
                 let reference = PyWeakrefReference::new(analyzer)?.unbind();
                 let mut files = lock(py, &FILES);
                 files.retain(|_, known| known.bind(py).upgrade().is_some());
@@ -2022,18 +2039,20 @@ impl Analyzer {
     }
 
     /// The part of speech and the features of every tag as strings of Python, made once
-    fn tag_strings<'a>(analyzer: &'a Bound<'_, Analyzer>) -> &'a [(Py<PyString>, Py<PyString>)] {
+    fn tag_strings<'a>(
+        analyzer: &'a Bound<'_, Analyzer>,
+    ) -> PyResult<&'a Vec<(Py<PyString>, Py<PyString>)>> {
         let py = analyzer.py();
         let this = analyzer.get();
-        this.file.tag_strings.get_or_init(py, || {
-            (this.file.tags.iter())
+        once(py, &this.file.tag_strings, || {
+            Ok((this.file.tags.iter())
                 .map(|tag| {
                     (
                         PyString::new(py, &tag.pos).unbind(),
                         PyString::new(py, &tag.feats).unbind(),
                     )
                 })
-                .collect()
+                .collect())
         })
     }
 
@@ -2041,11 +2060,11 @@ impl Analyzer {
     fn saved_for_analyses(analyzer: &Bound<'_, Analyzer>) -> PyResult<Py<SavedAnalyzer>> {
         let py = analyzer.py();
         let this = analyzer.get();
-        let saved = this.saved_for_analyses.get_or_try_init(py, || {
+        let saved = once(py, &this.saved_for_analyses, || {
             let path = Analyzer::saved_path(analyzer)?.and(Some(this.path.clone().into()));
             let words = match this.words.is_empty() {
                 true => None,
-                false => Some(this.words_text(py)),
+                false => Some(this.words_text(py)?),
             };
             Py::new(
                 py,
@@ -2111,8 +2130,8 @@ fn restorer<'py>(
     cell: &'static PyOnceLock<Py<PyAny>>,
     name: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let function = cell.get_or_try_init(py, || {
-        PyResult::Ok(py.import("esmorph._esmorph")?.getattr(name)?.unbind())
+    let function = once(py, cell, || {
+        Ok(py.import("esmorph._esmorph")?.getattr(name)?.unbind())
     })?;
     Ok(function.bind(py).clone())
 }
