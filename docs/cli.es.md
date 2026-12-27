@@ -58,7 +58,7 @@ printf '1\tCasas\t_\t_\t_\t_\t0\troot\t_\t_\n2\tblancas\t_\t_\t_\t_\t1\tamod\t_\
 
 ## Formatos de salida { #formats }
 
-Todos los formatos salvo `jsonl` dan a cada palabra su análisis más probable; `jsonl` escribe todos los análisis de cada token, el más probable primero. Una palabra sin análisis recibe como lema su forma en minúsculas y la categoría `X`.
+Todos los formatos salvo `jsonl` dan a cada palabra su análisis más probable; `jsonl` escribe todos los análisis de cada token, el más probable primero. Una palabra que nada analiza recibe como lema su forma en minúsculas y la categoría `X`.
 
 ### lemmas
 

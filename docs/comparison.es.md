@@ -10,7 +10,7 @@ AnCora es el conjunto propio de los etiquetadores y de esMorph: spaCy `es_core_n
 
 ### Lema { #lemma }
 
-La proporción de palabras con el lema correcto, %; para esMorph, el lema del primer análisis, y para una palabra sin análisis, la palabra en minúsculas, como la da [`lemmatize`](analyzer.md#lemmatize), y en contexto, el lema del análisis que elige [`annotate`](analyzer.md#annotate):
+La proporción de palabras con el lema correcto, %; para esMorph, el lema del primer análisis, como lo da [`lemmatize`](analyzer.md#lemmatize), y en contexto, el lema del análisis que elige [`annotate`](analyzer.md#annotate):
 
 | Sistema | AnCora | PUD | COSER |
 | :------ | :----- | :-- | :---- |

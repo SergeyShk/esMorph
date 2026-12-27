@@ -228,13 +228,13 @@ impl Context {
         context
     }
 
-    /// Tags of the parts of speech and features of the dictionary `ud` that the dictionary of
-    /// the training of the model had not
+    /// The parts of speech and features of the tags `ud` that the dictionary of the training of
+    /// the model had not
     #[cfg(feature = "build")]
-    pub fn gaps(&self, ud: &UdTags) -> Vec<String> {
+    pub fn gaps<'a>(&self, ud: impl Iterator<Item = crate::ud::UdTag<'a>>) -> Vec<String> {
         let known: std::collections::HashSet<&str> =
             self.model.inventory.iter().map(String::as_str).collect();
-        let mut gaps: Vec<String> = (ud.iter())
+        let mut gaps: Vec<String> = ud
             .flat_map(|tag| {
                 std::iter::once(format!("P={}", tag.pos())).chain(
                     tag.model_feats()
@@ -792,6 +792,15 @@ pub(crate) mod tests {
         let gaps = dictionary.context_gaps().unwrap();
         assert!(gaps.contains(&"F=Case=Acc".to_owned()), "{gaps:?}");
         assert!(!gaps.contains(&"P=PRON".to_owned()), "{gaps:?}");
+        // The model does not see the analysis of a token that nothing analyzes
+        assert!(!gaps.contains(&"P=X".to_owned()), "{gaps:?}");
+    }
+
+    #[cfg(all(feature = "build", feature = "bundled"))]
+    #[test]
+    fn the_bundled_model_has_all_tags() {
+        let gaps = Dictionary::bundled().unwrap().context_gaps().unwrap();
+        assert!(gaps.is_empty(), "{gaps:?}");
     }
 
     #[test]

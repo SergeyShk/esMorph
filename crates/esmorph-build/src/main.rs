@@ -623,8 +623,7 @@ mod tests {
         let dictionary = esmorph::Dictionary::open(&output).unwrap();
         // The treebanks have `ciu` only as the name `CiU`, so its lexeme is left out; an
         // interjection stays
-        assert!(dictionary.analyze("ciu").iter().all(|a| a.lemma != "ciu"));
-        assert!(dictionary.analyze("cius").iter().all(|a| a.lemma != "ciu"));
+        assert!(!dictionary.is_known("ciu") && !dictionary.is_known("cius"));
         // A lexeme of the main source keeps its forms of the extra source
         assert!(
             dictionary

@@ -1232,8 +1232,8 @@ impl Analyzer {
     ///     [('10000', 'NUM', 'rule')]
     ///     >>> [(analysis.lemma, analysis.source) for analysis in morph.analyze("supergallos")]
     ///     [('supergallo', 'guess')]
-    ///     >>> morph.analyze("qzxw")
-    ///     []
+    ///     >>> [(analysis.lemma, analysis.pos, analysis.source) for analysis in morph.analyze("qzxw")]
+    ///     [('qzxw', 'X', 'rule')]
     fn analyze(slf: &Bound<'_, Self>, word: &Bound<'_, PyAny>) -> PyResult<Vec<Py<Analysis>>> {
         let word = text(word)?;
         let this = slf.get();
@@ -1263,8 +1263,8 @@ impl Analyzer {
     /// Example:
     ///     >>> from esmorph import Analyzer
     ///     >>> analyses = Analyzer().analyze_many(["camiones", "qzxw"])
-    ///     >>> [analysis.lemma for analysis in analyses[0]], analyses[1]
-    ///     (['camión'], [])
+    ///     >>> [(found[0].lemma, found[0].pos) for found in analyses]
+    ///     [('camión', 'NOUN'), ('qzxw', 'X')]
     fn analyze_many<'py>(
         slf: &Bound<'py, Self>,
         words: &Bound<'py, PyAny>,
@@ -1297,8 +1297,7 @@ impl Analyzer {
     /// Lemmas of a list of word forms
     ///
     /// Description:
-    ///     The lemma of the first analysis; a word without analyses comes back in lower case. The
-    ///     analysis goes without the GIL
+    ///     The lemma of the first analysis. The analysis goes without the GIL
     ///
     /// Arguments:
     ///     words (Iterable[str]): The word forms
@@ -1326,24 +1325,10 @@ impl Analyzer {
         while words.next_chunk()? {
             let lemmas = py.detach(|| {
                 (words.texts.iter())
-                    .map(|word| {
-                        let analysis = self.dictionary.analyze(word).into_iter().next();
-                        analysis.map(|analysis| analysis.lemma)
-                    })
+                    .map(|word| self.dictionary.analyze(word).swap_remove(0).lemma)
                     .collect::<Vec<_>>()
             });
-            for (number, lemma) in lemmas.into_iter().enumerate() {
-                let lemma = match lemma {
-                    Some(lemma) => lemma,
-                    // A word with lone surrogates comes back with them
-                    None => match words.original(number) {
-                        Some(word) => {
-                            result.append(word.call_method0("lower")?)?;
-                            continue;
-                        }
-                        None => words.texts[number].to_lowercase(),
-                    },
-                };
+            for lemma in lemmas {
                 let object = match strings.get(&lemma) {
                     Some(object) => object.clone_ref(py),
                     None => {
@@ -1441,7 +1426,7 @@ impl Analyzer {
     ///     word. The words of a multiword
     ///     token are analyzed by the token: "dime" split into "di" and "me" is the imperative of
     ///     "decir" with the pronoun "me", and clitics after a verb are pronouns. Without context
-    ///     the analyses of a token are ordered as analyze orders them. A word without analyses
+    ///     the analyses of a token are ordered as analyze orders them. A word that nothing analyzes
     ///     gets its lower case as the lemma and the part of speech X; the earlier values of the
     ///     columns are replaced. The document is an anyseg.Document or an object with the same
     ///     column("form"), multiword_tokens (a token has text and words, a word has index),
@@ -2198,8 +2183,6 @@ struct Words<'py> {
     read: usize,
     /// The words of the chunk
     texts: Vec<String>,
-    /// Words of the chunk with lone surrogates, by their numbers in it
-    originals: Vec<(usize, Bound<'py, PyString>)>,
 }
 
 impl<'py> Words<'py> {
@@ -2226,14 +2209,12 @@ impl<'py> Words<'py> {
             iterator: iterator.fuse(),
             read: 0,
             texts: Vec::with_capacity(CHUNK),
-            originals: Vec::new(),
         })
     }
 
     /// Reads the next chunk of words; false at the end
     fn next_chunk(&mut self) -> PyResult<bool> {
         self.texts.clear();
-        self.originals.clear();
         for word in self.iterator.by_ref().take(CHUNK) {
             let word = word?;
             if !word.is_instance_of::<PyString>() {
@@ -2243,23 +2224,10 @@ impl<'py> Words<'py> {
                     word.get_type().name()?
                 )));
             }
-            let word = word.cast_into::<PyString>()?;
-            let (text, replaced) = lossy(&word)?;
-            if replaced {
-                self.originals.push((self.texts.len(), word));
-            }
-            self.texts.push(text);
+            self.texts.push(lossy(word.cast::<PyString>()?)?);
             self.read += 1;
         }
         Ok(!self.texts.is_empty())
-    }
-
-    /// The word of the chunk with lone surrogates as Python has it
-    fn original(&self, number: usize) -> Option<&Bound<'py, PyString>> {
-        let at = (self.originals)
-            .binary_search_by_key(&number, |&(known, _)| known)
-            .ok()?;
-        Some(&self.originals[at].1)
     }
 }
 
@@ -2317,7 +2285,7 @@ fn multiword_tokens(
         let Ok(text) = text.cast::<PyString>() else {
             return Err(type_error("The text of a token must be a string", &text));
         };
-        let text = lossy(text)?.0;
+        let text = lossy(text)?;
         let mut range: Option<Range<usize>> = None;
         for word in token_attribute(&token, intern!(py, "words"))?.try_iter()? {
             let index = token_attribute(&word?, intern!(py, "index"))?;
@@ -2344,11 +2312,10 @@ fn multiword_tokens(
     Ok(tokens)
 }
 
-/// A Python string as a Rust string, and whether it changed: a lone surrogate (`surrogateescape`,
-/// `os.fsdecode`) is U+FFFD
-fn lossy(word: &Bound<'_, PyString>) -> PyResult<(String, bool)> {
+/// A Python string as a Rust string: a lone surrogate (`surrogateescape`, `os.fsdecode`) is U+FFFD
+fn lossy(word: &Bound<'_, PyString>) -> PyResult<String> {
     if let Ok(text) = word.to_str() {
-        return Ok((text.to_owned(), false));
+        return Ok(text.to_owned());
     }
     let encoded = word.call_method1("encode", ("utf-16-le", "surrogatepass"))?;
     let bytes = encoded.extract::<Vec<u8>>()?;
@@ -2358,7 +2325,7 @@ fn lossy(word: &Bound<'_, PyString>) -> PyResult<(String, bool)> {
         .iter()
         .map(|&pair| u16::from_le_bytes(pair))
         .collect();
-    Ok((String::from_utf16_lossy(&units), true))
+    Ok(String::from_utf16_lossy(&units))
 }
 
 /// A word as a Rust string; lone surrogates are replaced with U+FFFD
@@ -2366,7 +2333,7 @@ fn text(word: &Bound<'_, PyAny>) -> PyResult<String> {
     let Ok(word) = word.cast::<PyString>() else {
         return Err(type_error("A word must be a string", word));
     };
-    Ok(lossy(word)?.0)
+    lossy(word)
 }
 
 /// An attribute of a document: an object without it is not a document

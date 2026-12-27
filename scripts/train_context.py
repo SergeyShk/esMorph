@@ -470,16 +470,22 @@ class Part:
         self.forms = [token.text for token in texts]
         self.sent_off = np.cumsum([0] + [len(sentence) for sentence in sents])
         upos = gsd_parts(sents) if gsd else [token.words[0].upos for token in texts]
+        # The analyzer gives the model no analyses of a token that nothing analyzes: the only `X` of
+        # the rules
         self.candidates: list[list[Candidate]] = [
-            [(a.pos, a.lemma, a.feats, len(a.words), a.source) for a in found[:KMAX]]
+            [
+                (a.pos, a.lemma, a.feats, len(a.words), a.source)
+                for a in found[:KMAX]
+                if (a.pos, a.source) != ("X", "rule")
+            ]
             for found in morph.analyze_many(self.forms)
         ]
         bits, right, off = [], [], [0]
-        # A token without analyses keeps its lowercase form as the lemma, as `lemmatize` gives it
+        # A token without analyses is `X` with its lowercase form as the lemma
         self.fallback = np.zeros(len(texts), dtype=np.int64)
         for i, (token, pos, found) in enumerate(zip(texts, upos, self.candidates, strict=True)):
             host = token.words[0]
-            self.fallback[i] = match("", token.text.lower(), {}, host)
+            self.fallback[i] = match("X", token.text.lower(), {}, host)
             skip = (token.text == token.text.lower() and normal(token.text) in excluded) or (
                 id(token) in locutions
             )
@@ -506,8 +512,7 @@ class Part:
         rest = [w for token in texts for w in token.words[1:] if w.upos != "PUNCT"]
         self.extra = Counter[str]()
         for w, found in zip(rest, morph.analyze_many([w.form for w in rest]), strict=True):
-            a = found[0] if found else None
-            b = match(a.pos, a.lemma, a.feats, w) if a else match("", w.form.lower(), {}, w)
+            b = match(found[0].pos, found[0].lemma, found[0].feats, w)
             b |= MAPPED if b & UPOS else 0
             self.extra.update(name for name, mask in METRICS.items() if b & mask == mask)
         self.extra_count = len(rest)

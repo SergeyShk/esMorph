@@ -38,14 +38,13 @@ pub struct Fields<'d> {
     pub pos: &'d str,
     /// `None` without features
     pub feats: Option<&'d str>,
-    /// The probability of the analysis; 0 without analyses
+    /// The probability of the analysis
     pub prob: f64,
 }
 
 impl Dictionary {
     /// The fields of CoNLL-U of the most probable analysis of every word of a token, pushed to
-    /// `fields`; a word without analyses is in lower case with the part of speech X. The words of
-    /// a token of several are analyzed by the token: the first one by the analysis of the token
+    /// `fields`. The words of a token of several are analyzed by the token: the first one by the analysis of the token
     /// that has these words (`dime` is the imperative of `decir`, though `di` alone is mostly the
     /// past of `dar`), and clitics after a verb are pronouns (`la` alone is mostly an article)
     #[doc(hidden)]
@@ -283,31 +282,20 @@ impl Dictionary {
 
     /// The fields of CoNLL-U of an analysis of a word
     fn fields(&self, word: &str, analysis: Option<Analysis>) -> Fields<'_> {
-        let tag = analysis
-            .as_ref()
-            .and_then(|analysis| self.ud_tag(analysis.ud));
-        match (analysis, tag) {
-            (Some(analysis), Some(tag)) => {
-                let feats = self.feats.get_or_build(|| {
-                    (self.ud_tags())
-                        .map(|tag| (tag.feats().len() > 0).then(|| tag.feats_string().into()))
-                        .collect()
-                });
-                let feats = feats
-                    .get(usize::from(analysis.ud))
-                    .and_then(Option::as_deref);
-                Fields {
-                    pos: tag.pos(),
-                    feats,
-                    prob: analysis.prob,
-                    lemma: analysis.lemma,
-                }
-            }
-            _ => Fields {
-                lemma: one_line(&word.to_lowercase()),
-                pos: "X",
-                feats: None,
-                prob: 0.0,
+        let analysis = analysis.unwrap_or_else(|| self.fallback(word));
+        let feats = self.feats.get_or_build(|| {
+            (self.ud_tags())
+                .map(|tag| (tag.feats().len() > 0).then(|| tag.feats_string().into()))
+                .collect()
+        });
+        Fields {
+            pos: self.ud_tag(analysis.ud).map_or("X", |tag| tag.pos()),
+            feats: (feats.get(usize::from(analysis.ud))).and_then(Option::as_deref),
+            prob: analysis.prob,
+            // Only a token that the dictionary has not may have a tab or a line break
+            lemma: match analysis.source {
+                Source::Rule => one_line(&analysis.lemma),
+                _ => analysis.lemma,
             },
         }
     }
@@ -399,7 +387,7 @@ impl Dictionary {
     /// the spaces after a token, which other words would lose; such a token gets the analysis of
     /// the whole. A number with a unit stays one word, as in the treebanks (`48km`). The words of a token of several are analyzed by the token: `dime` split into `di` +
     /// `me` is the imperative of `decir` with the pronoun `me`, and clitics after a verb are
-    /// pronouns. A word without analyses gets its lower case as the lemma and the part of speech
+    /// pronouns. A word that nothing analyzes gets its lower case as the lemma and the part of speech
     /// X; the earlier values of the columns are replaced
     ///
     /// ```
