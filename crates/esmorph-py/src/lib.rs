@@ -17,7 +17,6 @@ use pyo3::create_exception;
 use pyo3::exceptions::{
     PyAttributeError, PyLookupError, PyOSError, PyOverflowError, PyTypeError, PyValueError,
 };
-use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{
@@ -32,8 +31,8 @@ type TokenWords = Vec<(usize, Vec<String>)>;
 /// which other words would change
 fn fixed_ids(document: &Bound<'_, PyAny>) -> PyResult<bool> {
     let py = document.py();
-    for name in [intern!(py, "head"), intern!(py, "deps")] {
-        let column = document.call_method1(intern!(py, "column"), (name,))?;
+    for name in [&PyString::intern(py, "head"), &PyString::intern(py, "deps")] {
+        let column = document.call_method1(PyString::intern(py, "column"), (name,))?;
         for value in column.try_iter()? {
             if !value?.is_none() {
                 return Ok(true);
@@ -48,8 +47,8 @@ fn fixed_ids(document: &Bound<'_, PyAny>) -> PyResult<bool> {
 fn kept_words(document: &Bound<'_, PyAny>, count: usize) -> PyResult<Vec<bool>> {
     let py = document.py();
     let mut kept = vec![false; count];
-    for name in [intern!(py, "xpos"), intern!(py, "misc")] {
-        let column = document.call_method1(intern!(py, "column"), (name,))?;
+    for name in [&PyString::intern(py, "xpos"), &PyString::intern(py, "misc")] {
+        let column = document.call_method1(PyString::intern(py, "column"), (name,))?;
         for (word, value) in column.try_iter()?.enumerate() {
             let value = value?;
             if value.is_none() || word >= count {
@@ -107,7 +106,8 @@ fn lock<'a, T>(py: Python<'_>, mutex: &'a Mutex<T>) -> MutexGuard<'a, T> {
 }
 
 /// The value of a cell, made before the cell is taken: `get_or_init` takes it detached from the
-/// interpreter, and a process forked meanwhile would wait for the busy cell forever
+/// interpreter, and a process forked meanwhile would wait for the busy cell forever. PyO3 has such
+/// cells in `intern!` and in a path given to Python, so neither is used
 fn once<'a, T>(
     py: Python<'_>,
     cell: &'a PyOnceLock<T>,
@@ -1155,7 +1155,7 @@ fn own_words(words: Option<&Bound<'_, PyAny>>) -> PyResult<OwnWordList> {
     };
     let wrong = || PyTypeError::new_err("words must map strings to strings or pairs of strings");
     let items = words
-        .call_method0(intern!(words.py(), "items"))
+        .call_method0(PyString::intern(words.py(), "items"))
         .map_err(|_| wrong())?;
     let mut own = OwnWordList::default();
     for item in items.try_iter()? {
@@ -1216,8 +1216,9 @@ impl Analyzer {
 
     /// Path to the dictionary file
     #[getter]
-    fn path(&self) -> PathBuf {
-        self.path.clone()
+    fn path<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        py.import("pathlib")?
+            .call_method1("Path", (self.path.as_os_str(),))
     }
 
     /// Analyses of a word form
@@ -1476,8 +1477,8 @@ impl Analyzer {
         document: &Bound<'py, PyAny>,
         context: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let column = document_attribute(document, intern!(py, "column"))?;
-        let set_columns = document_attribute(document, intern!(py, "set_columns"))?;
+        let column = document_attribute(document, &PyString::intern(py, "column"))?;
+        let set_columns = document_attribute(document, &PyString::intern(py, "set_columns"))?;
         let mut words = Words::new(&column.call1(("form",))?)?;
         let mut forms = Vec::new();
         while words.next_chunk()? {
@@ -1538,7 +1539,7 @@ impl Analyzer {
         // An object without with_words keeps its words, as does a document with heads or enhanced
         // dependencies, which refer to the numbers of words, and a token whose word has XPOS or
         // MISC that other words would lose
-        let split = document.hasattr(intern!(py, "with_words"))? && !fixed_ids(document)?;
+        let split = document.hasattr(PyString::intern(py, "with_words"))? && !fixed_ids(document)?;
         let kept = match split {
             true => kept_words(document, forms.len())?,
             false => Vec::new(),
@@ -1558,7 +1559,7 @@ impl Analyzer {
         }
         // The new document is made before the given one is filled, so it copies no columns; a
         // document with heads, enhanced dependencies or empty nodes keeps its words
-        let other = match document.call_method1(intern!(py, "with_words"), (mapping,)) {
+        let other = match document.call_method1(PyString::intern(py, "with_words"), (mapping,)) {
             Ok(other) => Some(other),
             Err(err) if err.is_instance_of::<PyValueError>(py) => None,
             Err(err) => return Err(err),
@@ -1566,7 +1567,7 @@ impl Analyzer {
         set_columns.call((), Some(&whole))?;
         match other {
             Some(other) => {
-                other.call_method(intern!(py, "set_columns"), (), Some(&columns))?;
+                other.call_method(PyString::intern(py, "set_columns"), (), Some(&columns))?;
                 Ok(other)
             }
             None => Ok(document.clone()),
@@ -1657,8 +1658,8 @@ impl Analyzer {
         let info = PyDict::new(py);
         // The description is JSON of the builder; another one has none of these keys
         let meta = py
-            .import(intern!(py, "json"))?
-            .call_method1(intern!(py, "loads"), (self.dictionary.meta(),));
+            .import(PyString::intern(py, "json"))?
+            .call_method1(PyString::intern(py, "loads"), (self.dictionary.meta(),));
         // Only values of the types that the description promises are given
         let text = |value: &Bound<'_, PyAny>| value.is_instance_of::<PyString>();
         // The release and the treebanks of the training of the context model, as of the counts
@@ -1838,9 +1839,9 @@ impl Analyzer {
             py.check_signals()?;
         }
         let names = [
-            intern!(py, "lemma"),
-            intern!(py, "upos"),
-            intern!(py, "feats"),
+            &PyString::intern(py, "lemma"),
+            &PyString::intern(py, "upos"),
+            &PyString::intern(py, "feats"),
         ];
         let dict = |lists: [&Bound<'py, PyList>; 3]| -> PyResult<Bound<'py, PyDict>> {
             let columns = PyDict::new(py);
@@ -1856,10 +1857,10 @@ impl Analyzer {
         // of the whole instead of their rows; the rows between such tokens are copied by slices
         let whole = [PyList::empty(py), PyList::empty(py), PyList::empty(py)];
         let split_columns = [&lemmas, &parts, &feats];
-        let extend = intern!(py, "extend");
+        let extend = PyString::intern(py, "extend");
         let copy = |start: usize, end: usize| -> PyResult<()> {
             for (list, from) in whole.iter().zip(split_columns) {
-                list.call_method1(extend, (from.get_slice(start, end),))?;
+                list.call_method1(&extend, (from.get_slice(start, end),))?;
             }
             Ok(())
         };
@@ -2253,8 +2254,8 @@ impl<'py> Words<'py> {
 /// the document is one sentence
 fn sentence_starts(document: &Bound<'_, PyAny>, count: usize) -> PyResult<Vec<usize>> {
     let py = document.py();
-    let name = intern!(py, "sentences");
-    if !document.hasattr(name)? {
+    let name = PyString::intern(py, "sentences");
+    if !document.hasattr(&name)? {
         return Ok(vec![0]);
     }
     let sentences = document.getattr(name)?;
@@ -2265,12 +2266,12 @@ fn sentence_starts(document: &Bound<'_, PyAny>, count: usize) -> PyResult<Vec<us
     };
     let mut starts = Vec::new();
     for sentence in sentences.try_iter()? {
-        let words = sentence_attribute(&sentence?, intern!(py, "words"))?;
+        let words = sentence_attribute(&sentence?, &PyString::intern(py, "words"))?;
         // A sentence without words starts nothing
         let Some(word) = words.try_iter()?.next() else {
             continue;
         };
-        let index = sentence_attribute(&word?, intern!(py, "index"))?;
+        let index = sentence_attribute(&word?, &PyString::intern(py, "index"))?;
         let index: usize = match index.extract::<isize>() {
             Err(err) if err.is_instance_of::<PyOverflowError>(py) => return Err(unordered()),
             Err(_) => return Err(type_error("The index of a word must be an integer", &index)),
@@ -2297,16 +2298,18 @@ fn multiword_tokens(
         )
     };
     let (mut tokens, mut next) = (Vec::new(), 0);
-    for token in document_attribute(document, intern!(py, "multiword_tokens"))?.try_iter()? {
+    for token in
+        document_attribute(document, &PyString::intern(py, "multiword_tokens"))?.try_iter()?
+    {
         let token = token?;
-        let text = token_attribute(&token, intern!(py, "text"))?;
+        let text = token_attribute(&token, &PyString::intern(py, "text"))?;
         let Ok(text) = text.cast::<PyString>() else {
             return Err(type_error("The text of a token must be a string", &text));
         };
         let text = lossy(text)?;
         let mut range: Option<Range<usize>> = None;
-        for word in token_attribute(&token, intern!(py, "words"))?.try_iter()? {
-            let index = token_attribute(&word?, intern!(py, "index"))?;
+        for word in token_attribute(&token, &PyString::intern(py, "words"))?.try_iter()? {
+            let index = token_attribute(&word?, &PyString::intern(py, "index"))?;
             let index: usize = match index.extract::<isize>() {
                 // An index past isize is out of the document
                 Err(err) if err.is_instance_of::<PyOverflowError>(py) => return Err(unordered()),
