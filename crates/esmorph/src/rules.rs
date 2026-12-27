@@ -119,7 +119,7 @@ fn is_unit(text: &str, unit: &str) -> bool {
 }
 
 /// UD tags of the analyses by the rules, by their numbers in the tags of the dictionary
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct RuleTags {
     punct: u16,
     signs: [u16; SIGNS.len()],
@@ -132,6 +132,8 @@ pub(crate) struct RuleTags {
     /// The noun and the name of an abbreviation, with `Abbr=Yes`: `fig.`, `W.`, `DNI`
     abbreviated_noun: u16,
     abbreviated_name: u16,
+    /// A token that nothing else analyzes: `X` without features
+    pub other: u16,
 }
 
 /// The kind of an analysis by a rule
@@ -184,6 +186,7 @@ impl RuleTags {
             name: tags.find_or_add("PROPN", &[])?,
             abbreviated_noun: tags.find_or_add("NOUN", &[("Abbr", "Yes")])?,
             abbreviated_name: tags.find_or_add("PROPN", &[("Abbr", "Yes")])?,
+            other: tags.find_or_add("X", &[])?,
         })
     }
 

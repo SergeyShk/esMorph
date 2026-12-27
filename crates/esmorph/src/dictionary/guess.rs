@@ -682,7 +682,7 @@ mod tests {
             .unwrap();
         let dictionary = Dictionary::from_bytes(&builder.build().unwrap()).unwrap();
         // `perro` and `pato` are two lexemes of a table: no sample
-        assert!(dictionary.analyze("zorros").is_empty());
+        assert!(dictionary.analyze_word("zorros", true).is_empty());
     }
 
     #[test]
@@ -734,11 +734,11 @@ mod tests {
             );
         }
         let long = "a".repeat(70) + "os";
-        assert!(dictionary.analyze(&long).is_empty());
+        assert!(dictionary.analyze_word(&long, true).is_empty());
         // The last part of a word with a hyphen is no word of a closed class
         let mut builder = Builder::new();
         builder.add_form("este", "DET", "este", "").unwrap();
         let dictionary = Dictionary::from_bytes(&builder.build().unwrap()).unwrap();
-        assert!(dictionary.analyze("sur-este").is_empty());
+        assert!(dictionary.analyze_word("sur-este", true).is_empty());
     }
 }

@@ -187,8 +187,8 @@ pub struct Dictionary {
     nominal: Vec<bool>,
     /// Numbers of the names `Gender` and `Number` in the strings of the tags
     gender_number: [Option<u16>; 2],
-    /// Tags of the analyses by rules; `None` if the table of tags has no room for them
-    rule_tags: Option<RuleTags>,
+    /// Tags of the analyses by rules
+    rule_tags: RuleTags,
     /// The tag of every noun with `Abbr=Yes`, by the number of its tag; another tag is itself
     abbreviated: Arc<[u16]>,
     /// The tag of every tag with `Abbr=Yes` without it, for a guessed word; another tag is itself
@@ -370,7 +370,7 @@ impl Dictionary {
             names: Vec::new(),
             nominal: Vec::new(),
             gender_number: [None; 2],
-            rule_tags: None,
+            rule_tags: RuleTags::default(),
             abbreviated: Arc::default(),
             plain: Arc::default(),
             feats: Arc::default(),
@@ -400,7 +400,8 @@ impl Dictionary {
         dictionary.word_count = (dictionary.words.len())
             .checked_add(dictionary.check_variants()?)
             .ok_or_else(|| Error::Format("wrong number of word forms".into()))?;
-        dictionary.rule_tags = RuleTags::add(&mut dictionary.ud);
+        dictionary.rule_tags = RuleTags::add(&mut dictionary.ud)
+            .ok_or_else(|| Error::Format("no room for the UD tags of the rules".into()))?;
         dictionary.abbreviated = abbreviated_nouns(&mut dictionary.ud).into();
         dictionary.plain = plain_tags(&mut dictionary.ud).into();
         dictionary.names = (dictionary.ud.iter())
@@ -540,13 +541,35 @@ impl Dictionary {
     /// punctuation, a symbol, a number, an ordinal number in digits, a Roman numeral, a name with a
     /// capital letter, an address, an abbreviation. A lowercase word that is none of these is
     /// guessed: by its last part after a hyphen, by the word without a known prefix, as a verb with
-    /// clitics of a guessed host or by the dictionary words with its ending
+    /// clitics of a guessed host or by the dictionary words with its ending. A token that nothing
+    /// analyzes (`qzxw`, an empty string) is `X` without features, its lemma the token in lower
+    /// case: the list is never empty
     pub fn analyze(&self, word: &str) -> Vec<Analysis> {
-        self.analyze_word(word, true)
+        let mut analyses = self.analyze_word(word, true);
+        if analyses.is_empty() {
+            analyses.push(self.fallback(word));
+        }
+        analyses
     }
 
-    /// `analyze`, `end` - whether the word may have given its last period to the end of the
-    /// sentence
+    /// The analysis of a token that nothing else analyzes; a token of invisible characters keeps
+    /// them
+    fn fallback(&self, token: &str) -> Analysis {
+        let normal = normalized(token);
+        let word = if normal.is_empty() { token } else { &normal };
+        Analysis {
+            word: word.to_owned(),
+            lemma: word.to_lowercase(),
+            ud: self.rule_tags.other,
+            prob: 1.0,
+            source: Source::Rule,
+            entry: None,
+            words: Vec::new(),
+        }
+    }
+
+    /// `analyze` without the fallback, `end` - whether the word may have given its last period to
+    /// the end of the sentence
     fn analyze_word(&self, word: &str, end: bool) -> Vec<Analysis> {
         let mut analyses = self.analyze_spelling(word, end);
         // An acronym of the dictionary is one in capitals, the `s` of its plural aside: `ONU`,
@@ -879,9 +902,6 @@ impl Dictionary {
 
     /// Analyses of a token by the rules
     fn ruled(&self, token: &str) -> Vec<Analysis> {
-        let Some(tags) = &self.rule_tags else {
-            return Vec::new();
-        };
         // Only a token with a digit is a number with a sign or a unit
         if token.bytes().any(|b| b.is_ascii_digit())
             && let Some(analyses) = self.number_with_unit(token)
@@ -893,7 +913,7 @@ impl Dictionary {
             .map(|(lemma, rule, share)| Analysis {
                 word: token.to_owned(),
                 lemma,
-                ud: tags.number(rule, token),
+                ud: self.rule_tags.number(rule, token),
                 prob: share,
                 source: Source::Rule,
                 entry: None,
@@ -982,19 +1002,14 @@ impl Dictionary {
             && (!title || token.contains('.'))
             && (!rules::roman(token) || self.abbreviation(analyses));
         self.add_rules(token, &[(Rule::Name, share)], analyses);
-        if let Some(tags) = &self.rule_tags {
-            for analysis in analyses.iter_mut().filter(|a| a.source == Source::Rule) {
-                analysis.ud = tags.name(acronym);
-            }
+        for analysis in analyses.iter_mut().filter(|a| a.source == Source::Rule) {
+            analysis.ud = self.rule_tags.name(acronym);
         }
     }
 
     /// Adds analyses of rules with their shares to the analyses of a token, which keep the rest;
     /// the order stays by the probability
     fn add_rules(&self, token: &str, rules: &[(Rule, f64)], analyses: &mut Vec<Analysis>) {
-        let Some(tags) = &self.rule_tags else {
-            return;
-        };
         let taken: f64 = rules.iter().map(|&(_, share)| share).sum();
         for analysis in analyses.iter_mut() {
             analysis.prob *= 1.0 - taken;
@@ -1009,7 +1024,7 @@ impl Dictionary {
                 Analysis {
                     word: token.to_owned(),
                     lemma: token.to_owned(),
-                    ud: tags.number(rule, token),
+                    ud: self.rule_tags.number(rule, token),
                     prob: share,
                     source: Source::Rule,
                     entry: None,
@@ -1169,6 +1184,13 @@ impl Dictionary {
                 let seen: Vec<&str> = seen.iter().map(AsRef::as_ref).collect();
                 self.constrain(&seen, sentence, counts, *start, caps);
             }
+            // The model and the rules see such a token without analyses; alone it may still be an
+            // abbreviation without its period: `dr`
+            for (list, word) in sentence.iter_mut().zip(words.iter()) {
+                if list.is_empty() {
+                    *list = self.analyze(word.as_ref());
+                }
+            }
         }
         Ok(result)
     }
@@ -1208,7 +1230,7 @@ impl Dictionary {
             (self.found(&dotted).iter()).any(|analysis| analysis.lemma == first.lemma)
         });
         match letter || abbreviation {
-            true => Some(self.analyze(&dotted)).filter(|dotted| !dotted.is_empty()),
+            true => Some(self.analyze_word(&dotted, true)).filter(|dotted| !dotted.is_empty()),
             false => None,
         }
         .unwrap_or(analyses)
@@ -1308,11 +1330,17 @@ impl Dictionary {
     }
 
     /// Tags of the parts of speech and features of the dictionary that the dictionary of the
-    /// training of its context model had not: with them the model must be trained again
+    /// training of its context model had not: with them the model must be trained again. The tag of
+    /// `fallback` is none of them unless words of the dictionary have it: the model does not see
+    /// that analysis
     #[cfg(feature = "build")]
     #[doc(hidden)]
     pub fn context_gaps(&self) -> Result<Vec<String>, Error> {
-        Ok(self.context()?.gaps(&self.ud))
+        let (words, fallback) = (self.tag_weights().len(), usize::from(self.rule_tags.other));
+        let tags = (self.ud.iter().enumerate())
+            .filter(|&(number, _)| number < words || number != fallback)
+            .map(|(_, tag)| tag);
+        Ok(self.context()?.gaps(tags))
     }
 
     /// Whether the dictionary has the word form, as written or as a verb of the dictionary with
@@ -3103,7 +3131,7 @@ pub(crate) mod tests {
         assert_eq!(analyses[0].source, Source::Clitics);
         assert!(dictionary.is_known("díjole"));
         // Without the accent of the token it takes none
-        assert!(dictionary.analyze("dijole").is_empty());
+        assert!(dictionary.analyze_word("dijole", true).is_empty());
     }
 
     #[test]
@@ -3154,7 +3182,7 @@ pub(crate) mod tests {
             ["come", "te", "lo"]
         );
         // No host: a noun takes no clitics
-        assert!(dictionary.analyze("casalo").is_empty());
+        assert!(dictionary.analyze_word("casalo", true).is_empty());
         assert!(!dictionary.is_known("casalo"));
     }
 
@@ -3733,7 +3761,10 @@ pub(crate) mod tests {
             assert_eq!(found.words, [number, sign]);
         }
         assert!(dictionary.analyze("1999")[0].words.is_empty());
-        assert!(summary("qzxw").is_empty());
+        assert_eq!(
+            summary("qzxw"),
+            [("qzxw".into(), "qzxw".into(), "X ".into(), "rule")]
+        );
         // The rules give analyses, not words of the dictionary
         assert!(!dictionary.is_known("Josep") && !dictionary.is_known(","));
         // A Roman numeral in `I` that the dictionary knows is a numeral first
@@ -4003,9 +4034,9 @@ pub(crate) mod tests {
         let tag = dictionary.ud_tag(analyses[0].ud).unwrap();
         assert_eq!(tag.pos(), "NOUN");
         assert_eq!(tag.feats_string(), "Gender=Fem|Number=Plur");
-        assert!(dictionary.analyze("qzx").is_empty());
+        assert!(dictionary.analyze_word("qzx", true).is_empty());
         assert!(!dictionary.is_known("perro"));
-        assert!(dictionary.analyze("").is_empty());
+        assert!(dictionary.analyze_word("", true).is_empty());
         assert!(!dictionary.is_empty());
         assert_eq!(dictionary.meta(), "{}");
     }
@@ -4026,8 +4057,8 @@ pub(crate) mod tests {
             [("me".into(), "yo".into(), "PRON".into())]
         );
         // The lemma has no row of its own: it is no word form of the dictionary
-        assert!(dictionary.analyze("yo").is_empty());
-        assert!(dictionary.analyze("guión").is_empty());
+        assert!(dictionary.analyze_word("yo", true).is_empty());
+        assert!(dictionary.analyze_word("guión", true).is_empty());
         assert_eq!(lemmas(&dictionary, "guiones"), ["guión"]);
     }
 
@@ -4188,7 +4219,8 @@ pub(crate) mod tests {
             assert_eq!(inflected(&dictionary, analysis, &[("Person", "3")]), form);
         }
         // A form of the extra source guesses no unknown word
-        assert!((dictionary.analyze("trapela").iter()).all(|analysis| analysis.lemma != "trapela"));
+        let guessed = dictionary.analyze_word("trapela", true);
+        assert!(guessed.iter().all(|analysis| analysis.lemma != "trapela"));
     }
 
     #[test]
@@ -4284,14 +4316,14 @@ pub(crate) mod tests {
         assert_eq!(lemmas(&dictionary, "ca\u{AD}sa"), ["casa"]);
         assert_eq!(lemmas(&dictionary, "\u{FEFF}casa\u{200B}"), ["casa"]);
         assert!(dictionary.is_known("ca\u{AD}sa"));
-        assert!(dictionary.analyze("\u{AD}").is_empty());
+        assert!(dictionary.analyze_word("\u{AD}", true).is_empty());
         // A ligature of a PDF
         assert_eq!(normalized("\u{FB01}n"), "fin");
         assert_eq!(normalized("a\u{FB03}cio\u{FB06}"), "afficiost");
         // The dotless i with an acute of a PDF of LaTeX
         assert_eq!(normalized("magn\u{131}\u{301}\u{FB01}co"), "magnífico");
         // A mark on a letter that does not take it
-        assert!(dictionary.analyze("cas\u{301}a").is_empty());
+        assert!(dictionary.analyze_word("cas\u{301}a", true).is_empty());
         assert_eq!(normalized("casa"), Cow::Borrowed("casa"));
         assert_eq!(normalized("camión"), Cow::Borrowed("camión"));
         // A lone mark has nothing to join
@@ -4322,7 +4354,7 @@ pub(crate) mod tests {
         let bytes = Builder::new().build().unwrap();
         let dictionary = Dictionary::from_bytes(&bytes).unwrap();
         assert!(dictionary.is_empty());
-        assert!(dictionary.analyze("casa").is_empty());
+        assert!(dictionary.analyze_word("casa", true).is_empty());
         assert!(!dictionary.is_known("casa"));
     }
 

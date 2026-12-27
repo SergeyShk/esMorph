@@ -1723,17 +1723,17 @@ mod tests {
         // The probability of a word chosen by its token or as a clitic is among the analyses that fit
         let tsv = output(&["-f", "tsv"], "Quiero verla.");
         assert!(tsv.contains("\nla\tél\tPRON\tCase=Acc|Gender=Fem|Number=Sing|Person=3|PrepCase=Npr|PronType=Prs\t1\n"), "{tsv}");
-        // A token without analyses has none
+        // A token that nothing analyzes
         assert_eq!(
             lines[1],
-            "{\"text\": \"qzxw\", \"tokens\": [{\"word\": \"qzxw\", \"analyses\": []}]}"
+            "{\"text\": \"qzxw\", \"tokens\": [{\"word\": \"qzxw\", \"analyses\": [{\"word\": \"qzxw\", \"lemma\": \"qzxw\", \"pos\": \"X\", \"feats\": {}, \"prob\": 1, \"words\": [\"qzxw\"], \"source\": \"rule\"}]}]}"
         );
         // Tabs and line breaks of a word are spaces in its line of TSV
         let tsv = output(
             &["-f", "tsv", "-i", "conllu"],
             "1\tq\u{2028}z\t_\t_\t_\t_\t_\t_\t_\t_\n",
         );
-        assert_eq!(tsv, "q z\tq z\tX\t_\t0\n\n");
+        assert_eq!(tsv, "q z\tq z\tX\t_\t1\n\n");
     }
 
     #[test]

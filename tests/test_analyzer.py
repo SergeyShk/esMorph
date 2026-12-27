@@ -1029,9 +1029,35 @@ def test_canonical_rows_are_the_word_itself(morph):
 
 
 @pytest.mark.parametrize("word", ["", " ", "qzxw", "­", "a b", "\x00", "\ud83d", "1 00"])
-def test_unknown_words(morph, word):
-    assert morph.analyze(word) == []
+def test_every_token_has_an_analysis(morph, word):
+    (analysis,) = morph.analyze(word)
+    seen = {"\ud83d": "\ufffd"}.get(word, word)
+    assert (analysis.word, analysis.lemma, analysis.pos, analysis.source) == (
+        seen,
+        seen,
+        "X",
+        "rule",
+    )
+    assert (dict(analysis.feats), analysis.prob, analysis.words) == ({}, 1.0, (seen,))
+    assert (analysis.forms(), analysis.inflect()) == ([analysis], seen)
+    assert pickle.loads(pickle.dumps(analysis)) == analysis
+    assert morph.lemmatize([word]) == [seen]
     assert not morph.is_known(word)
+
+
+def test_an_analysis_of_a_token_that_nothing_analyzes(morph):
+    # The lemma is in lower case, the word is without invisible characters and has its marks joined
+    analysis = morph.analyze("A\u0301B\u200b C")[0]
+    assert (analysis.word, analysis.lemma, analysis.pos) == ("ÁB C", "áb c", "X")
+    sentence = morph.analyze_sentence(["", "la", "qzxw", "casa"])
+    assert [(a.pos, a.prob) for analyses in sentence[::2] for a in analyses] == [("X", 1.0)] * 2
+
+
+@pytest.mark.parametrize("word", ["dr", "mts"])
+def test_an_abbreviation_without_its_period_inside_a_sentence(morph, word):
+    sentence = morph.analyze_sentence(["Vino", "el", word, "García", "ayer"])
+    assert sentence[2] == morph.analyze(word)
+    assert (sentence[2][0].word, sentence[2][0].pos) == (f"{word}.", "NOUN")
 
 
 def test_is_known(morph):
@@ -1043,7 +1069,7 @@ def test_is_known(morph):
 def test_analyze_many(morph):
     result = morph.analyze_many(["camiones", "qzxw", "hablo"])
     assert [analysis.lemma for analysis in result[0]] == ["camión"]
-    assert result[1] == []
+    assert [analysis.pos for analysis in result[1]] == ["X"]
     assert result[2] == morph.analyze("hablo")
     assert morph.analyze_many([]) == []
     assert [len(analyses) for analyses in morph.analyze_many(iter(["hablo"]))] == [
@@ -1071,10 +1097,9 @@ def test_analyze_sentence(morph):
     assert morph.analyze_sentence(["la"]) == [morph.analyze("la")]
     assert morph.analyze_sentence([]) == []
     assert morph.analyze_sentence(iter(["la", "casa"])) == morph.analyze_sentence(["la", "casa"])
-    # Multiword tokens are analyzed by the token, a token without analyses has none
+    # Multiword tokens are analyzed by the token
     first = morph.analyze_sentence(["Dámelo", "ya"])[0][0]
     assert (first.pos, first.words) == ("VERB", ("da", "me", "lo"))
-    assert morph.analyze_sentence(["qzxw", "casa"])[0] == []
     # A long sentence goes by parts of 256 tokens, and only its first part starts it: the part
     # after a piece read without the GIL is analyzed as the same part inside the first piece
     long = morph.analyze_sentence(["la", "casa", "es", "grande"] * 3000)
@@ -1647,6 +1672,10 @@ def test_model_as_trained(morph):
         forms = [form for form, _ in tokens.values()]
         analyses = morph.analyze_sentence(forms)
         for (form, expected), found in zip(tokens.values(), analyses, strict=True):
+            if not expected:
+                # The model does not see the analysis of a token that nothing analyzes
+                assert [(a.pos, a.source) for a in found] == [("X", "rule")], form
+                continue
             # The model does not read `Abbr`
             tags = [
                 "|".join(f"{k}={v}" for k, v in sorted(a.feats.items()) if k != "Abbr") or "_"
@@ -1748,10 +1777,9 @@ def test_a_word_must_be_a_string(morph, method, word):
 
 
 def test_surrogates(morph):
-    assert morph.analyze("casa\udc80") == []
-    # A token without analyses comes back in lower case as it is, with its lone surrogates
-    assert morph.lemmatize(["casa\udc80", "CA\udcffSA"]) == ["casa\udc80", "ca\udcffsa"]
-    assert morph.analyze_many(["\ud83d"]) == [[]]
+    # A lone surrogate is U+FFFD
+    assert morph.analyze("casa\udc80") == morph.analyze("casa\ufffd")
+    assert morph.lemmatize(["casa\udc80", "CA\udcffSA"]) == ["casa\ufffd", "ca\ufffdsa"]
 
 
 def test_analysis_is_immutable(morph):
@@ -2865,7 +2893,7 @@ def test_more_tokens_out_of_the_dictionary(morph):
     assert first("fig.") == ("fig.", "NOUN")
     assert first("b") == ("b", "NOUN")
     # A word of the dictionary with a sentence period, a letter without case and many signs
-    assert morph.analyze_many(["come.", "él.", "円", "-" * 50_000 + "5"]) == [[], [], [], []]
+    assert [first(word)[1] for word in ["come.", "él.", "円", "-" * 50_000 + "5"]] == ["X"] * 4
     assert [first(word) for word in ["5kg", "100ml"]] == [("5", "NUM"), ("100", "NUM")]
     ordinal = morph.analyze("2.ª")[0]
     assert (ordinal.lemma, ordinal.pos, ordinal.feats["NumType"]) == ("2.º", "ADJ", "Ord")
@@ -2975,10 +3003,8 @@ def test_guessed_by_parts_and_endings(morph, word, lemma, pos):
 
 def test_what_is_not_guessed(morph):
     # No sample has the ending, a word in capitals is a name, a mixed token is not a word
-    assert morph.analyze("qzxw") == []
-    assert morph.analyze("Zumbeábamos")[0].pos == "PROPN"
-    assert morph.analyze("zumbe4") == []
-    assert morph.analyze("z" * 100) == []
+    first = {"qzxw": "X", "Zumbeábamos": "PROPN", "zumbe4": "X", "z" * 100: "X"}
+    assert {word: morph.analyze(word)[0].pos for word in first} == first
 
 
 def test_forms_of_guessed_words_are_guessed(morph):
@@ -3008,7 +3034,7 @@ def test_guessed_verbs_with_clitics(morph, word, lemma, words):
 
 def test_the_last_part_after_a_hyphen_is_of_an_open_class(morph):
     assert morph.analyze("sur-este")[0].pos == "NOUN"
-    assert morph.analyze("post-nosotros") == []
+    assert morph.analyze("post-nosotros")[0].pos == "X"
 
 
 def test_diminutives(morph):

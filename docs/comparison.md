@@ -10,7 +10,7 @@ AnCora is the home set of the taggers and of esMorph: spaCy `es_core_news_sm` is
 
 ### Lemma { #lemma }
 
-The share of words with the right lemma, %; for esMorph - the lemma of the first analysis, for a word without analyses - the word in lower case, as [`lemmatize`](analyzer.md#lemmatize) gives it, and in context - the lemma of the analysis that [`annotate`](analyzer.md#annotate) chooses:
+The share of words with the right lemma, %; for esMorph - the lemma of the first analysis, as [`lemmatize`](analyzer.md#lemmatize) gives it, and in context - the lemma of the analysis that [`annotate`](analyzer.md#annotate) chooses:
 
 | System | AnCora | PUD | COSER |
 | :----- | :----- | :-- | :---- |
