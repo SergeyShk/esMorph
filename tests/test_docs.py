@@ -1,6 +1,6 @@
 """Every English documentation page has a Spanish twin with the same headings, anchors, links and
-signatures, the signatures are those of the code, and the examples of every page, of the READMEs and
-of the properties give the shown results"""
+signatures; the signatures, properties and options are those of the code, and the examples of every
+page, of the READMEs and of the properties give the shown results"""
 
 import ast
 import contextlib
@@ -99,6 +99,22 @@ def test_signatures_match_the_code():
         for name, params in SIGNATURE.findall(page.read_text(encoding="utf-8"))
     }
     assert written == {name: written_signature(target) for name, target in targets.items()}
+
+
+def rows(pattern: str, page: str) -> set[str]:
+    return set(re.findall(pattern, (DOCS / page).read_text(encoding="utf-8"), re.MULTILINE))
+
+
+@pytest.mark.parametrize("suffix", [".md", ".es.md"])
+def test_tables_match_the_code(suffix):
+    properties = {
+        name for name, value in vars(esmorph.Analysis).items() if inspect.isdatadescriptor(value)
+    }
+    assert rows(r"^\| `(\w+)` \|", "analysis" + suffix) == properties
+    command = [sys.executable, "-m", "esmorph", "--help"]
+    usage = subprocess.run(command, capture_output=True, encoding="utf-8", check=True).stdout
+    options = set(re.findall(r"^  (?:-\w, |    )(--[\w-]+)", usage, re.MULTILINE))
+    assert rows(r"^\| (?:`-\w`, )?`(--[\w-]+)` \|", "cli" + suffix) == options
 
 
 def pages_with(pattern: re.Pattern[str]):

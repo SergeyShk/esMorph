@@ -57,8 +57,8 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
-  # The dictionary is built once: the jobs of the tests would download the sources from Hugging Face
-  # all at once whenever the cache is cold, as on the first run of a branch
+  # The dictionary is built once for all the jobs of the tests, and with a cold cache only this job
+  # downloads its sources
   dictionary:
     runs-on: ubuntu-latest
     timeout-minutes: 30

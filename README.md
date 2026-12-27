@@ -64,7 +64,7 @@ For Rust there is the crate [`esmorph`](https://crates.io/crates/esmorph) with t
 
 ## Quick start
 
-```python
+```pycon
 >>> from esmorph import Analyzer
 
 >>> morph = Analyzer()
@@ -87,7 +87,7 @@ The analyzer is created once: it loads the dictionary, and then it can be used i
 
 `analyze` gives the analyses of a word form, the most probable first: objects `Analysis` with the lemma, the part of speech, the UD features, the probability and the source of the analysis. Case does not matter for finding a word, though a word with a capital letter may also be a name, and a word without its accents is found too. Analyses are immutable: they can be compared, put into sets and pickled.
 
-```python
+```pycon
 >>> [(a.lemma, a.pos, round(a.prob, 3)) for a in morph.analyze("canto")]
 [('canto', 'NOUN', 0.999), ('cantar', 'VERB', 0.001)]
 >>> analysis = morph.analyze("dámelo")[0]
@@ -115,7 +115,7 @@ See the documentation: [analyzer](https://sergeyshk.github.io/esMorph/analyzer/)
 
 `analyze_sentence` orders the analyses of the tokens of a sentence with a small neural network trained on the treebanks UD Spanish AnCora and GSD: the first is the analysis the context chooses, and its probability is the score of the model. `annotate` and the command analyze in context by default; `context=False` and `--no-context` order the analyses as `analyze` does, about seven and eight times faster.
 
-```python
+```pycon
 >>> sentence = morph.analyze_sentence(["Ella", "la", "vio"])
 >>> [(analyses[0].lemma, analyses[0].pos) for analyses in sentence]
 [('él', 'PRON'), ('él', 'PRON'), ('ver', 'VERB')]
@@ -136,7 +136,7 @@ Parts of speech, features and lemmas follow the [Universal Dependencies](https:/
 *   `ser`, `estar`, `haber` and the other auxiliaries have both `AUX` and `VERB` analyses
 *   a participle is a verb and an adjective, verbs have no `-se` in the lemma, a proper name has a lemma with a capital letter
 
-```python
+```pycon
 >>> [(w, morph.analyze(w)[0].lemma, morph.analyze(w)[0].pos) for w in ["la", "su", "hay", "madrid"]]
 [('la', 'el', 'DET'), ('su', 'su', 'DET'), ('hay', 'haber', 'VERB'), ('madrid', 'Madrid', 'PROPN')]
 >>> morph.analyze("la")[0].feats
@@ -154,7 +154,7 @@ See the [documentation](https://sergeyshk.github.io/esMorph/analysis/#ud).
 
 Tokens that the dictionary does not have get the analyses of rules, with `source` equal to `"rule"`: punctuation, symbols, numbers in digits, ordinals (`2.ª`), Roman numerals, names, addresses and abbreviations. A lowercase word that neither the dictionary nor the rules know is guessed, with `source` equal to `"guess"`: by its last part after a hyphen, by the word without a known prefix, as a verb with clitics or by the dictionary words with its endings, among which a small model trained on the words of the dictionary chooses. A guessed word has its forms too.
 
-```python
+```pycon
 >>> [(a.lemma, a.pos, a.source) for w in ["2.ª", "10.000", "xii"] for a in morph.analyze(w)]
 [('2.º', 'ADJ', 'rule'), ('10000', 'NUM', 'rule'), ('xii', 'NUM', 'rule')]
 >>> [(morph.analyze(w)[0].lemma, morph.analyze(w)[0].source) for w in ["supergallos", "esbeltísima"]]
@@ -174,7 +174,7 @@ See the documentation: [tokens out of the dictionary](https://sergeyshk.github.i
 
 A lowercase word out of the dictionary may be a colloquial or an older spelling of a word of the dictionary: a participle without its `d` (`trabajao`), a final `-á` for `-ad` (`caridá`), an aspirated `f` or `h` (`juerza`), the older `es` for `ex` (`estranjero`); the dictionary also has spellings of words as they sound (`na`, `pos`, `güeno`). Such a word gets the analyses of the standard word, and `word` is its standard spelling. Own words take the forms of a sample word of the dictionary: `Analyzer(words=...)` and the `-w` option of the command.
 
-```python
+```pycon
 >>> [(a.word, a.lemma) for a in (morph.analyze(w)[0] for w in ["trabajao", "caridá", "na"])]
 [('trabajado', 'trabajar'), ('caridad', 'caridad'), ('nada', 'nada')]
 >>> own = Analyzer(words={"tiktokear": "bloguear"})
@@ -194,7 +194,7 @@ See the documentation: [colloquial spellings](https://sergeyshk.github.io/esMorp
 
 `forms()` gives the forms of the lexeme of an analysis in the order of its paradigm, and `inflect` gives the form with the given UD features, keeping the other features of the analysis. A variant, such as a form of `vos` or an older spelling, comes only from a variant.
 
-```python
+```pycon
 >>> morph.analyze("gata")[0].inflect(Number="Plur")
 'gatas'
 >>> morph.analyze("hablás")[0].inflect(Mood="Imp")
@@ -237,7 +237,7 @@ cd esMorph
 make deps        # create the environment, install the dependencies and build the Rust module
 make dictionary  # build the dictionary from the snapshot of Wiktionary, the counts of treebanks and the models
 make test        # run the Python tests, the docstring examples (doctest) and the Rust tests
-make lint        # ruff, mypy, rustfmt and clippy
+make lint        # ruff, mypy, stubtest, rustfmt, clippy and rustdoc
 ```
 
 The full list of commands is `make help`. The documentation is bilingual: English pages `docs/*.md` with Spanish `docs/*.es.md` next to them; update both versions when editing a page.
