@@ -4,7 +4,7 @@
 Analyzer(path=None, *, verify=False, words=None)
 ```
 
-Morphological analyzer: for a word form it finds all [analyses](analysis.md) in a dictionary built from Wiktionary - the lemma, the part of speech and the [Universal Dependencies](https://universaldependencies.org/) features - and orders them by probability. A token that the dictionary does not have gets the analyses of [rules](analysis.md#rules), and an unknown lowercase word is [guessed](analysis.md#guess). The dictionary is loaded when the analyzer is created.
+Morphological analyzer: for a word form it finds all [analyses](analysis.md) in a dictionary built from Wiktionary - the lemma, the part of speech and the [Universal Dependencies](https://universaldependencies.org/) features - and orders them by probability. A token that the dictionary does not have gets the analyses of [rules](analysis.md#rules), and an unknown lowercase word is [guessed](analysis.md#guess).
 
 Exceptions:
 
@@ -36,7 +36,7 @@ Exceptions:
 | `verify` | `bool` | `False` | Check the whole dictionary, for a file of an untrusted source; takes tens of milliseconds |
 | `words` | `Mapping[str, str \| tuple[str, str]]` | `None` | [Own words](#words) and their samples |
 
-The object keeps the absolute dictionary path in `path` of type `Path`, read-only. The dictionary file is mapped into memory, so processes with the same file share its memory, and in one process the analyzers of a file share its dictionary: only the first loads it. The last dictionary stays open without analyzers. An open file must not be overwritten in place, but it can be replaced with a new file, which the next analyzer loads; on Windows it can be neither replaced nor deleted. A dictionary is trusted data, like code: loading rejects a damaged file but not every deliberately crafted one, which may make the analysis fail. A dictionary of an untrusted source is loaded with `verify=True`: a deliberately crafted file is then rejected with `ValueError`, and pickle keeps the check.
+The object keeps the absolute dictionary path in `path` of type `Path`, read-only. The dictionary file is mapped into memory, so processes with the same file share its memory, and in one process the analyzers of a file share its dictionary: only the first loads it. The last dictionary stays open without analyzers until an analyzer of another file is created. An open file must not be overwritten in place, but it can be replaced with a new file, which the next analyzer loads; on Windows it can be neither replaced nor deleted. A dictionary is trusted data, like code: loading rejects a damaged file but not every deliberately crafted one, which may make the analysis fail. A dictionary of an untrusted source is loaded with `verify=True`: a deliberately crafted file is then rejected with `ValueError`, and pickle keeps the check.
 
 ## Methods
 
@@ -329,7 +329,7 @@ The parameter `words` adds words that the dictionary does not have. Each word co
     [('tiktokear', 'VERB'), ('zajo', 'NOUN')]
     ```
 
-A sample that is not in the dictionary, a sample with lexemes of several parts of speech without one, a part of speech that the sample has not (`("bajo", "noun")`), a word without the ending of its sample (`"tiuteo"` as `"bloguear"`) and a word with a space raise `ValueError`. The analyzer shares the dictionary mapped into memory with the analyzers of the same file. Twenty thousand own words are added in a twentieth to a third of a second (verbs take the longest), and the analysis is a few percent slower. Every analyzer keeps its own words in memory: twenty thousand words of the treebanks take about 4 MB, twenty thousand verbs about 2 MB. Adding them needs up to about 35 MB more for a moment, which the process may keep for later use, so a process with one such analyzer grows by 10-40 MB. Pickle keeps the own words, and a process that unpickles an analyzer with own words or its analyses many times, as a worker of a pool does, makes the analyzer once and keeps the last two such analyzers until the process ends. The [command](cli.md#options) takes own words from a file with `-w`.
+A sample that is not in the dictionary, a sample with lexemes of several parts of speech without one, a part of speech that the sample has not (`("bajo", "noun")`), a word without the ending of its sample (`"tiuteo"` as `"bloguear"`) and a word with a space raise `ValueError`. Twenty thousand own words are added in a twentieth to a third of a second (verbs take the longest), and the analysis is a few percent slower. Every analyzer keeps its own words in memory: twenty thousand words of the treebanks take about 4 MB, twenty thousand verbs about 2 MB. Adding them needs up to about 35 MB more for a moment, which the process may keep for later use, so a process with one such analyzer grows by 10-40 MB. Pickle keeps the own words, and a process that unpickles an analyzer with own words or its analyses many times, as a worker of a pool does, makes the analyzer once and keeps the last two such analyzers until the process ends. The [command](cli.md#options) takes own words from a file with `-w`.
 
 ## Threads and processes { #parallel }
 
