@@ -980,12 +980,14 @@ def main() -> None:
         # Versions of Python and the packages - for the description of the measurement
         packages = ["esmorph", "simplemma", "spacy", "es-core-news-sm", "stanza", "torch"]
         packages += ["ablaut", "verbecc"]
-        environment = {"python": sys.version.split()[0]}
+        used = data / "environment.json"
+        environment = json.loads(used.read_text(encoding="utf-8")) if used.exists() else {}
+        environment["python"] = sys.version.split()[0]
         for package in packages:
             # esMorph is not in the lock file: a run of other systems has none
             with contextlib.suppress(metadata.PackageNotFoundError):
                 environment[package] = metadata.version(package)
-        (data / "environment.json").write_text(json.dumps(environment, indent=2), encoding="utf-8")
+        used.write_text(json.dumps(environment, indent=2), encoding="utf-8")
         saved.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     report(results)
     if args.chart:
