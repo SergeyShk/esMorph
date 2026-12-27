@@ -1184,10 +1184,11 @@ impl Dictionary {
                 let seen: Vec<&str> = seen.iter().map(AsRef::as_ref).collect();
                 self.constrain(&seen, sentence, counts, *start, caps);
             }
-            // The model and the rules see such a token without analyses
+            // The model and the rules see such a token without analyses; alone it may still be an
+            // abbreviation without its period: `dr`
             for (list, word) in sentence.iter_mut().zip(words.iter()) {
                 if list.is_empty() {
-                    list.push(self.fallback(word.as_ref()));
+                    *list = self.analyze(word.as_ref());
                 }
             }
         }

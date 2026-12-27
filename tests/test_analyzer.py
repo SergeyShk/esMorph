@@ -8,6 +8,7 @@ import pickle
 import shutil
 import subprocess
 import sys
+import sysconfig
 import threading
 import time
 import zlib
@@ -1048,9 +1049,15 @@ def test_an_analysis_of_a_token_that_nothing_analyzes(morph):
     # The lemma is in lower case, the word is without invisible characters and has its marks joined
     analysis = morph.analyze("A\u0301B\u200b C")[0]
     assert (analysis.word, analysis.lemma, analysis.pos) == ("ÁB C", "áb c", "X")
-    # The analysis is added after the model, which sees the tokens around without it
     sentence = morph.analyze_sentence(["", "la", "qzxw", "casa"])
     assert [(a.pos, a.prob) for analyses in sentence[::2] for a in analyses] == [("X", 1.0)] * 2
+
+
+@pytest.mark.parametrize("word", ["dr", "mts"])
+def test_an_abbreviation_without_its_period_inside_a_sentence(morph, word):
+    sentence = morph.analyze_sentence(["Vino", "el", word, "García", "ayer"])
+    assert sentence[2] == morph.analyze(word)
+    assert (sentence[2][0].word, sentence[2][0].pos) == (f"{word}.", "NOUN")
 
 
 def test_is_known(morph):
@@ -1665,6 +1672,10 @@ def test_model_as_trained(morph):
         forms = [form for form, _ in tokens.values()]
         analyses = morph.analyze_sentence(forms)
         for (form, expected), found in zip(tokens.values(), analyses, strict=True):
+            if not expected:
+                # The model does not see the analysis of a token that nothing analyzes
+                assert [(a.pos, a.source) for a in found] == [("X", "rule")], form
+                continue
             # The model does not read `Abbr`
             tags = [
                 "|".join(f"{k}={v}" for k, v in sorted(a.feats.items()) if k != "Abbr") or "_"
@@ -2035,6 +2046,8 @@ def test_verify(morph, tmp_path):
     ):
         with pytest.raises(ValueError, match="the automaton of word forms is damaged"):
             restore()
+    # The rejected file is closed: Windows deletes no open file
+    path.unlink()
 
 
 def test_threads(morph):
@@ -2127,21 +2140,64 @@ def test_a_replaced_file_is_loaded_anew(morph, tmp_path):
     assert old.lemmatize(["gatos"]) == ["gato"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows writes no open file")
+def test_a_file_written_again_is_loaded_anew(morph, tmp_path):
+    # The last dictionary stays loaded without analyzers, but the file is not that one any more
+    path = Path(shutil.copy(morph.path, tmp_path))
+    assert Analyzer(path).is_known("gatos")
+    path.write_bytes(bytes(path.stat().st_size))
+    os.utime(path, (0, 0))
+    with pytest.raises(ValueError, match="signature"):
+        Analyzer(path)
+
+
 def test_a_copy_of_an_analyzer_is_the_analyzer(morph):
     assert copy.copy(morph) is morph
     assert copy.deepcopy([morph])[0] is morph
 
 
-def child_exit_code(pid):
-    """The exit code of a forked process, None if it hangs"""
+def rounds(least):
+    """Numbers of the rounds of a test with forks: `least` of them or, without the GIL, two seconds,
+    as only a few forks of a hundred then meet a busy lock"""
+    free_threaded = bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
+    end = time.monotonic() + (2 if free_threaded else 0)
+    for number in itertools.count():
+        if number >= least and time.monotonic() > end:
+            break
+        yield number
+
+
+@pytest.fixture
+def short_turns():
+    """Threads take turns often, so a fork falls on any place where a thread lets others run"""
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-4)
+    yield
+    sys.setswitchinterval(interval)
+
+
+def fork(check):
+    """The process of a fork that exits with 0 if `check` returns a true value"""
+    if (pid := os.fork()) == 0:
+        try:
+            os._exit(0 if check() else 1)
+        finally:
+            os._exit(2)
+    return pid
+
+
+def exit_codes(pids):
+    """The exit codes of forked processes, None for a process that hangs"""
     deadline = time.monotonic() + 30
-    while (status := os.waitpid(pid, os.WNOHANG))[0] == 0:
-        if time.monotonic() > deadline:
+    codes = []
+    for pid in pids:
+        while (status := os.waitpid(pid, os.WNOHANG))[0] == 0 and time.monotonic() < deadline:
+            time.sleep(0.001)
+        if status[0] == 0:
             os.kill(pid, 9)
             os.waitpid(pid, 0)
-            return None
-        time.sleep(0.001)
-    return os.waitstatus_to_exitcode(status[1])
+        codes.append(os.waitstatus_to_exitcode(status[1]) if status[0] else None)
+    return codes
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
@@ -2166,21 +2222,20 @@ def test_fork_while_building_the_models(morph, tmp_path):
             analyzer.analyze_sentence(["Yo", "canto"])
             analyzer.analyze("zumbeábamos")
 
+    def check():
+        analyzer = shared[0]
+        return (
+            len(analyzer.analyze_sentence(["Yo", "canto"])) == 2
+            and analyzer.analyze("zumbeábamos")[0].lemma == "zumbear"
+        )
+
     thread = threading.Thread(target=build)
     thread.start()
     ready.wait()
     try:
         for _ in range(20):
             time.sleep(0.013)
-            pid = os.fork()
-            if pid == 0:
-                analyzer = shared[0]
-                ok = (
-                    len(analyzer.analyze_sentence(["Yo", "canto"])) == 2
-                    and analyzer.analyze("zumbeábamos")[0].lemma == "zumbear"
-                )
-                os._exit(0 if ok else 1)
-            assert child_exit_code(pid) == 0
+            assert exit_codes([fork(check)]) == [0]
     finally:
         stop.set()
         thread.join()
@@ -2208,15 +2263,73 @@ def test_fork_while_threads_take_an_analyzer(morph, tmp_path, words, pickled):
     for thread in threads:
         thread.start()
     try:
-        for _ in range(10):
-            pid = os.fork()
-            if pid == 0:
-                os._exit(0 if take().path == analyzer.path else 1)
-            assert child_exit_code(pid) == 0
+        for _ in rounds(10):
+            assert exit_codes([fork(lambda: take().path == analyzer.path)]) == [0]
     finally:
         stop.set()
         for thread in threads:
             thread.join()
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+@pytest.mark.parametrize("words", [None, {"tiktokear": "bloguear"}])
+@pytest.mark.usefixtures("short_turns")
+def test_fork_while_a_thread_pickles_for_the_first_time(morph, tmp_path, words):
+    # What pickle keeps in an analyzer and in its dictionary is made once
+    path = shutil.copy(morph.path, tmp_path)
+    shared = []
+
+    def save(analyzer):
+        return pickle.dumps(analyzer.analyze("gatos")[0]) + pickle.dumps(analyzer)
+
+    def work():
+        analyzer = Analyzer(path, words=words)
+        shared[:] = [analyzer]
+        return save(analyzer)
+
+    for number in rounds(20):
+        # A file of another time is another dictionary
+        os.utime(path, (number, number))
+        shared.clear()
+        thread = threading.Thread(target=work)
+        thread.start()
+        children = []
+        while thread.is_alive():
+            children.append(fork(lambda: all(map(save, shared)) and work()))
+        assert set(exit_codes(children)) <= {0}
+
+
+FORK_WHILE_UNPICKLING = """
+import os, pickle, sys, threading, time
+import esmorph
+
+data = sys.stdin.buffer.read()
+thread = threading.Thread(target=pickle.loads, args=(data,))
+thread.start()
+children = []
+while thread.is_alive() and len(children) < 50:
+    pid = os.fork()
+    if pid == 0:
+        os._exit(0 if pickle.loads(data).lemma == "gato" else 1)
+    children.append(pid)
+deadline = time.monotonic() + 10
+while children and time.monotonic() < deadline:
+    children = [pid for pid in children if os.waitpid(pid, os.WNOHANG)[0] == 0]
+    time.sleep(0.001)
+for pid in children:
+    os.kill(pid, 9)
+sys.exit(f"{len(children)} hang" if children else 0)
+"""
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork")
+def test_fork_while_a_thread_unpickles_the_first_analysis(morph):
+    # The analyzer of unpickled analyses is made once in a process, so each time is a new process
+    data = pickle.dumps(morph.analyze("gatos")[0])
+    command = [sys.executable, "-W", "ignore", "-c", FORK_WHILE_UNPICKLING]
+    for _ in range(3):
+        subprocess.run(command, input=data, check=True)
 
 
 def test_dictionary_covers_common_words(morph):
