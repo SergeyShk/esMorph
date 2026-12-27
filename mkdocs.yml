@@ -53,6 +53,14 @@ plugins:
       lang:
         - en
         - es
+  # Link cards; off locally: they need the system library cairo
+  - social:
+      enabled: !ENV [CI, false]
+      cards_layout_options:
+        background_color: "#ffffff"
+        color: "#c62828"
+        logo: docs/img/favicon.png
+        font_family: Source Sans 3
   - i18n:
       docs_structure: suffix
       fallback_to_default: true

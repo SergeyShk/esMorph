@@ -1,7 +1,6 @@
 # /// script
 # requires-python = ">=3.11,<3.14"
 # dependencies = [
-#     "esmorph",
 #     "simplemma==2.0.0",
 #     "spacy==3.8.16",
 #     "es-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl",
@@ -29,11 +28,11 @@ Description:
     size (the best of three processes).
     Writes Markdown tables, results.json in the data directory (a run of some systems updates only
     their results) and the chart in SVG.
-    The versions of all packages are pinned in compare.py.lock; esMorph is the version from it or a
-    wheel from `--with`
+    The versions of the other packages are pinned in compare.py.lock; esMorph is the build of the
+    repository (`--with-editable .`) or a wheel (`--with`)
 
 Example:
-    uv run scripts/compare.py target/compare --chart docs/img/speed.svg
+    uv run --with-editable . scripts/compare.py target/compare --chart docs/img/speed.svg
     uv run --with dist/esmorph-*.whl scripts/compare.py target/compare --systems esmorph simplemma
 """
 
@@ -307,12 +306,8 @@ def esmorph_system(data: Path) -> System:
 
     def convert(text: Text, found: object) -> list[list[list[Candidate]]]:
         analyses = iter(found)
-        # A word without analyses keeps its lowercase form as the lemma, as `lemmatize` gives it
         return [
-            [
-                [(a.lemma, a.pos, dict(a.feats)) for a in next(analyses)] or [(w.lower(), "", {})]
-                for w in s
-            ]
+            [[(a.lemma, a.pos, dict(a.feats)) for a in next(analyses)] for _ in s]
             for s in text.words
         ]
 

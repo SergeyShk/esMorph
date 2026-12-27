@@ -4,7 +4,11 @@ Every analysis knows its lexeme - the forms of the word with the same lemma and 
 
 ## Forms of the lexeme { #forms }
 
-`forms()` returns the forms as analyses like those of `analyze`, with `prob` equal to 1. The lemma goes first, then the paradigm: for a verb the infinitive, the gerund, the participles and the finite forms by mood (indicative, conditional, subjunctive, imperative), tense, number and person; for a noun or an adjective by number and gender. Variants - the forms of `vos`, old and regional spellings - follow the paradigm. An analysis equals its form from `forms()`: the probability takes no part in the comparison.
+``` {.python .signature}
+forms()
+```
+
+Returns the forms as analyses like those of `analyze`, with `prob` equal to 1. The lemma goes first, then the paradigm: for a verb the infinitive, the gerund, the participles and the finite forms by mood (indicative, conditional, subjunctive, imperative), tense, number and person; for a noun or an adjective by number and gender. Variants - the forms of `vos`, old and regional spellings - follow the paradigm. An analysis equals its form from `forms()`: the probability takes no part in the comparison.
 
 === "Code"
 
@@ -25,7 +29,11 @@ Every analysis knows its lexeme - the forms of the word with the same lemma and 
 
 ## Form by features { #inflect }
 
-`inflect(**feats)` returns the form with the given features as a string. The features that are not given are kept where possible: `gatos` in the singular is `gato`, in the feminine `gatas`. An infinitive or a gerund asked for a tense, a mood, a person or a number gives a finite form.
+``` {.python .signature}
+inflect(**feats)
+```
+
+Returns the form with the given features as a string. The features that are not given are kept where possible: `gatos` in the singular is `gato`, in the feminine `gatas`. An infinitive or a gerund asked for a tense, a mood, a person or a number gives a finite form.
 
 === "Code"
 

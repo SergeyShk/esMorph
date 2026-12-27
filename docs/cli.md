@@ -66,7 +66,7 @@ The lemmas of the words of a sentence separated by spaces, a line per sentence; 
 
 ### conllu
 
-CoNLL-U as anySeg writes it: multiword tokens with their words, the `sent_id` and `text` comments and, for the `text` input, `newdoc` at the start of a file, `newpar` at the start of a paragraph, `SpaceAfter=No` and `SpacesAfter` in MISC. The result is the same as [`annotate`](analyzer.md#annotate) of the whole text, except for paragraphs longer than 256 KiB. Analysis gives no syntax tree: from the `text` and `tokens` inputs the HEAD and DEPREL columns are `_`, so a tool that needs a tree, such as the evaluation script of the CoNLL 2018 shared task, reads the result of `-i conllu` on a file that has one.
+CoNLL-U as anySeg writes it: multiword tokens with their words, the `sent_id` and `text` comments, `newdoc` at the start of a file, `newpar` at the start of a paragraph (the sentences of a `tokens` file are one paragraph) and, for the `text` input, `SpaceAfter=No` and `SpacesAfter` in MISC. The result is the same as [`annotate`](analyzer.md#annotate) of the whole text, except for paragraphs longer than 256 KiB. Analysis gives no syntax tree: from the `text` and `tokens` inputs the HEAD and DEPREL columns are `_`, so a tool that needs a tree, such as the evaluation script of the CoNLL 2018 shared task, reads the result of `-i conllu` on a file that has one.
 
 ``` bash
 echo "Dímelo del mar." | esmorph -f conllu
