@@ -485,7 +485,9 @@ class Part:
         self.fallback = np.zeros(len(texts), dtype=np.int64)
         for i, (token, pos, found) in enumerate(zip(texts, upos, self.candidates, strict=True)):
             host = token.words[0]
-            self.fallback[i] = match("X", token.text.lower(), {}, host)
+            self.fallback[i] = match("X", token.text.lower(), {}, host) | (
+                MAPPED if pos == "X" else 0
+            )
             skip = (token.text == token.text.lower() and normal(token.text) in excluded) or (
                 id(token) in locutions
             )

@@ -170,35 +170,31 @@ impl Dictionary {
     /// The analysis of the first word of a token with the words `words` from `analyses` of the
     /// token in their order: of a token of one word the first, of a token of several the first
     /// with these words, ignoring case and accents, else the first such analysis of the token as
-    /// a verb with clitics, its probability the share among them; without one the first analysis
-    /// of the first word
+    /// a verb with clitics, its probability the share among them
     fn host<S: AsRef<str>>(
         &self,
         token: &str,
         words: &[S],
         analyses: Vec<Analysis>,
     ) -> Option<Analysis> {
-        let first = words.first()?.as_ref();
-        let host = if words.len() == 1 {
-            analyses.into_iter().next()
-        } else {
-            let fits = |analysis: &Analysis| {
-                analysis.words.len() == words.len()
-                    && (analysis.words.iter())
-                        .zip(words)
-                        .all(|(known, word)| same_word(known, word.as_ref()))
-            };
-            let mut fitting: Vec<Analysis> = analyses.into_iter().filter(fits).collect();
-            // A word of the dictionary that the segmenter splits is a verb with clitics too:
-            // `dale` is an interjection, `dinos` an adjective
-            if fitting.is_empty() {
-                fitting = (self.with_clitics(&normalized(token)).into_iter())
-                    .filter(fits)
-                    .collect();
-            }
-            most_probable(fitting)
+        if words.len() == 1 {
+            return analyses.into_iter().next();
+        }
+        let fits = |analysis: &Analysis| {
+            analysis.words.len() == words.len()
+                && (analysis.words.iter())
+                    .zip(words)
+                    .all(|(known, word)| same_word(known, word.as_ref()))
         };
-        host.or_else(|| self.analyze(first).into_iter().next())
+        let mut fitting: Vec<Analysis> = analyses.into_iter().filter(fits).collect();
+        // A word of the dictionary that the segmenter splits is a verb with clitics too:
+        // `dale` is an interjection, `dinos` an adjective
+        if fitting.is_empty() {
+            fitting = (self.with_clitics(&normalized(token)).into_iter())
+                .filter(fits)
+                .collect();
+        }
+        most_probable(fitting)
     }
 
     /// `token_fields` with the analyses of the token in their order: of its text for a token of
@@ -217,27 +213,26 @@ impl Dictionary {
         object: &dyn Fn() -> bool,
     ) -> Option<(Vec<String>, Fields<'d>)> {
         if split
-            && let [word] = words
-            && let Some(parts) = (analyses.first())
+            && words.len() == 1
+            && let Some(first) = (analyses.first())
                 .filter(|analysis| analysis.words.len() > 1 && analysis.source != Source::Rule)
-                .map(|analysis| cased(&analysis.words, token))
         {
-            let whole = self.fields(word.as_ref(), analyses.first().cloned());
+            let parts = cased(&first.words, token);
+            let whole = self.fields(first.clone());
             self.token_fields_with(token, &parts, analyses, fields, false, object);
             return Some((parts, whole));
         }
         let (first, rest) = words.split_first()?;
         let first = first.as_ref();
-        let host = self.host(token, words, analyses);
-        let verb = host.as_ref().is_some_and(|analysis| {
-            (self.ud_tag(analysis.ud)).is_some_and(|tag| matches!(tag.pos(), "VERB" | "AUX"))
-        });
+        let host = (self.host(token, words, analyses))
+            .unwrap_or_else(|| self.analyze(first).swap_remove(0));
+        let verb = (self.ud_tag(host.ud)).is_some_and(|tag| matches!(tag.pos(), "VERB" | "AUX"));
         // Cloned only for a verb with clitics, not for every token
-        let enclitic_host = (verb && !rest.is_empty()).then(|| host.clone()).flatten();
-        fields.push(self.fields(first, host));
+        let enclitic_host = (verb && !rest.is_empty()).then(|| host.clone());
+        fields.push(self.fields(host));
         for (number, word) in rest.iter().enumerate() {
             let word = word.as_ref();
-            let analyses = self.analyze(word);
+            let mut analyses = self.analyze(word);
             let lower = word.to_lowercase();
             let pronoun = verb && clitics::is_clitic(&lower);
             // A clitic before an accusative of the third person is a dative: `se` of `díselo`
@@ -274,15 +269,13 @@ impl Dictionary {
             } else {
                 None
             };
-            let analysis = analysis.or_else(|| analyses.into_iter().next());
-            fields.push(self.fields(word, analysis));
+            fields.push(self.fields(analysis.unwrap_or_else(|| analyses.swap_remove(0))));
         }
         None
     }
 
     /// The fields of CoNLL-U of an analysis of a word
-    fn fields(&self, word: &str, analysis: Option<Analysis>) -> Fields<'_> {
-        let analysis = analysis.unwrap_or_else(|| self.fallback(word));
+    fn fields(&self, analysis: Analysis) -> Fields<'_> {
         let feats = self.feats.get_or_build(|| {
             (self.ud_tags())
                 .map(|tag| (tag.feats().len() > 0).then(|| tag.feats_string().into()))
@@ -387,8 +380,7 @@ impl Dictionary {
     /// the spaces after a token, which other words would lose; such a token gets the analysis of
     /// the whole. A number with a unit stays one word, as in the treebanks (`48km`). The words of a token of several are analyzed by the token: `dime` split into `di` +
     /// `me` is the imperative of `decir` with the pronoun `me`, and clitics after a verb are
-    /// pronouns. A word that nothing analyzes gets its lower case as the lemma and the part of speech
-    /// X; the earlier values of the columns are replaced
+    /// pronouns. The earlier values of the columns are replaced
     ///
     /// ```
     /// # #[cfg(feature = "bundled")] {

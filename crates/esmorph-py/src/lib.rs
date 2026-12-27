@@ -1443,8 +1443,7 @@ impl Analyzer {
     ///     word. The words of a multiword
     ///     token are analyzed by the token: "dime" split into "di" and "me" is the imperative of
     ///     "decir" with the pronoun "me", and clitics after a verb are pronouns. Without context
-    ///     the analyses of a token are ordered as analyze orders them. A word that nothing analyzes
-    ///     gets its lower case as the lemma and the part of speech X; the earlier values of the
+    ///     the analyses of a token are ordered as analyze orders them. The earlier values of the
     ///     columns are replaced. The document is an anyseg.Document or an object with the same
     ///     column("form"), multiword_tokens (a token has text and words, a word has index),
     ///     sentences (a sentence has words) and set_columns; without sentences the document is

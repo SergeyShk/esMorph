@@ -58,7 +58,7 @@ printf '1\tCasas\t_\t_\t_\t_\t0\troot\t_\t_\n2\tblancas\t_\t_\t_\t_\t1\tamod\t_\
 
 ## Output formats { #formats }
 
-All formats except `jsonl` give every word its most probable analysis; `jsonl` writes all analyses of every token, the most probable first. A word that nothing analyzes gets its lower case as the lemma and the part of speech `X`.
+All formats except `jsonl` give every word its most probable analysis; `jsonl` writes all analyses of every token, the most probable first.
 
 ### lemmas
 

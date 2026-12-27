@@ -1049,9 +1049,15 @@ def test_an_analysis_of_a_token_that_nothing_analyzes(morph):
     # The lemma is in lower case, the word is without invisible characters and has its marks joined
     analysis = morph.analyze("A\u0301B\u200b C")[0]
     assert (analysis.word, analysis.lemma, analysis.pos) == ("ÁB C", "áb c", "X")
-    # The analysis is added after the model, which sees the tokens around without it
     sentence = morph.analyze_sentence(["", "la", "qzxw", "casa"])
     assert [(a.pos, a.prob) for analyses in sentence[::2] for a in analyses] == [("X", 1.0)] * 2
+
+
+@pytest.mark.parametrize("word", ["dr", "mts"])
+def test_an_abbreviation_without_its_period_inside_a_sentence(morph, word):
+    sentence = morph.analyze_sentence(["Vino", "el", word, "García", "ayer"])
+    assert sentence[2] == morph.analyze(word)
+    assert (sentence[2][0].word, sentence[2][0].pos) == (f"{word}.", "NOUN")
 
 
 def test_is_known(morph):
@@ -1666,6 +1672,10 @@ def test_model_as_trained(morph):
         forms = [form for form, _ in tokens.values()]
         analyses = morph.analyze_sentence(forms)
         for (form, expected), found in zip(tokens.values(), analyses, strict=True):
+            if not expected:
+                # The model does not see the analysis of a token that nothing analyzes
+                assert [(a.pos, a.source) for a in found] == [("X", "rule")], form
+                continue
             # The model does not read `Abbr`
             tags = [
                 "|".join(f"{k}={v}" for k, v in sorted(a.feats.items()) if k != "Abbr") or "_"
