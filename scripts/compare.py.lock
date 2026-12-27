@@ -11,7 +11,6 @@ resolution-markers = [
 requirements = [
     { name = "ablaut", specifier = "==0.11.0" },
     { name = "es-core-news-sm", url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" },
-    { name = "esmorph" },
     { name = "simplemma", specifier = "==2.0.0" },
     { name = "spacy", specifier = "==3.8.16" },
     { name = "stanza", specifier = "==1.15.0" },
@@ -403,22 +402,6 @@ version = "3.8.0"
 source = { url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" }
 wheels = [
     { url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl", hash = "sha256:e451a83d6df79b87e9eed0cb553f03e99e36a3bab18a7b79f0dcfd1fdf875e12" },
-]
-
-[[package]]
-name = "esmorph"
-version = "0.7.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/44/1c/b883577f3ef1734f9e4d31e98b9f600da8bd85bfe09c1269f1636e37dc24/esmorph-0.7.0.tar.gz", hash = "sha256:1e44e6885eacd3514bdd628d5d99b0c7d26036d527c0567677a4d31caac17825", size = 5758313, upload-time = "2026-11-29T01:26:04.176Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ba/90/31c599e3b8f2bef6acd43850ac1b499b7f5ffdbb6c317d1eb83dcbe5f3e7/esmorph-0.7.0-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:7bb15571367f2a1a3177540d08ebea7707195d5fe3737e906c6b15cb3c2e2112", size = 5295189, upload-time = "2026-11-29T01:25:29.565Z" },
-    { url = "https://files.pythonhosted.org/packages/dd/fc/0f49320b40ee0d55a99e87916f769ad940cb0a09aebbd0edc6c7f447888a/esmorph-0.7.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:17f5a925504449816b18afb01dc3cc5f3e1e6d7c199206d738442be3517d31c4", size = 5216981, upload-time = "2026-11-29T01:25:31.153Z" },
-    { url = "https://files.pythonhosted.org/packages/2d/3e/f2790ecd76f61d6a8f939df82aa215a5baaf5bdfb1512b0b709aa5e274be/esmorph-0.7.0-cp311-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:dd8be428db9a33d1133d671cba24cd4051b6463ade47564ce046505d2f0f37f1", size = 5264891, upload-time = "2026-11-29T01:25:32.705Z" },
-    { url = "https://files.pythonhosted.org/packages/ea/6f/9398b64779563c4def076452cb99acab1b60139339414506ab8620e0870c/esmorph-0.7.0-cp311-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:a0a4f9df4afcd1938b50724d99806225487fa5ee3ce22c966803af55c8936d70", size = 5334916, upload-time = "2026-11-29T01:25:33.973Z" },
-    { url = "https://files.pythonhosted.org/packages/93/85/8d10946b6cf3e38177494f3ffca7d2b60e0712dd986f456ad9fe1515064d/esmorph-0.7.0-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:6e716f79a5d5b5f1fe0184db27ea7e80f9f70788a04bfe0fee32dfde1dd50b03", size = 5442694, upload-time = "2026-11-29T01:25:35.722Z" },
-    { url = "https://files.pythonhosted.org/packages/3f/30/80eab4e472bda558bec6f48649deb0410bcaf13b53d37a5e259d59530030/esmorph-0.7.0-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:6d436626b63743eb07dc6317fba3e14bd188d95b03d20309de9db97f329a2cc2", size = 5543555, upload-time = "2026-11-29T01:25:36.975Z" },
-    { url = "https://files.pythonhosted.org/packages/2e/06/8b227448b4e4d5be937e56271e27c66a13cbd2900ac4813a80e39c47b499/esmorph-0.7.0-cp311-abi3-win_amd64.whl", hash = "sha256:f0169968b705b119a6d1ca194a399db97b15c2898b35c518f18c89d2284029c4", size = 5226134, upload-time = "2026-11-29T01:25:38.367Z" },
-    { url = "https://files.pythonhosted.org/packages/35/40/70d690e1fdbbce016d83ace1a9c3fd5b87480be9d81eca1b465181dcb86b/esmorph-0.7.0-cp311-abi3-win_arm64.whl", hash = "sha256:465ea72ba68427de2a37d6323d00400db1b5ae91c1a1316463f9a043326864c3", size = 5140052, upload-time = "2026-11-29T01:25:39.566Z" },
 ]
 
 [[package]]

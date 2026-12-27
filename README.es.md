@@ -64,7 +64,7 @@ Para Rust está el crate [`esmorph`](https://crates.io/crates/esmorph) con el di
 
 ## Inicio rápido
 
-```python
+```pycon
 >>> from esmorph import Analyzer
 
 >>> morph = Analyzer()
@@ -87,7 +87,7 @@ El analizador se crea una vez: carga el diccionario, y luego se puede usar en to
 
 `analyze` da los análisis de una forma de palabra, primero el más probable: objetos `Analysis` con el lema, la categoría gramatical, los rasgos de UD, la probabilidad y el origen del análisis. Las mayúsculas no importan para buscar una palabra, aunque una palabra con mayúscula también puede ser un nombre, y una palabra sin sus tildes también se encuentra. Los análisis son inmutables: se pueden comparar, guardar en conjuntos y serializar con pickle.
 
-```python
+```pycon
 >>> [(a.lemma, a.pos, round(a.prob, 3)) for a in morph.analyze("canto")]
 [('canto', 'NOUN', 0.999), ('cantar', 'VERB', 0.001)]
 >>> analysis = morph.analyze("dámelo")[0]
@@ -115,7 +115,7 @@ Más detalles en la documentación: [analizador](https://sergeyshk.github.io/esM
 
 `analyze_sentence` ordena los análisis de los tokens de una oración con una pequeña red neuronal entrenada con los treebanks UD Spanish AnCora y GSD: el primero es el análisis que elige el contexto, y su probabilidad es la puntuación del modelo. `annotate` y el comando analizan en contexto por defecto; `context=False` y `--no-context` ordenan los análisis como `analyze`, unas siete y ocho veces más rápido.
 
-```python
+```pycon
 >>> sentence = morph.analyze_sentence(["Ella", "la", "vio"])
 >>> [(analyses[0].lemma, analyses[0].pos) for analyses in sentence]
 [('él', 'PRON'), ('él', 'PRON'), ('ver', 'VERB')]
@@ -136,7 +136,7 @@ Las categorías, los rasgos y los lemas siguen la guía de [Universal Dependenci
 *   `ser`, `estar`, `haber` y los demás auxiliares tienen análisis `AUX` y `VERB`
 *   un participio es un verbo y un adjetivo, los verbos no tienen `-se` en el lema, un nombre propio tiene el lema con mayúscula
 
-```python
+```pycon
 >>> [(w, morph.analyze(w)[0].lemma, morph.analyze(w)[0].pos) for w in ["la", "su", "hay", "madrid"]]
 [('la', 'el', 'DET'), ('su', 'su', 'DET'), ('hay', 'haber', 'VERB'), ('madrid', 'Madrid', 'PROPN')]
 >>> morph.analyze("la")[0].feats
@@ -154,7 +154,7 @@ Más detalles en la [documentación](https://sergeyshk.github.io/esMorph/es/anal
 
 Los tokens que el diccionario no tiene reciben los análisis de unas reglas, con `source` igual a `"rule"`: la puntuación, los símbolos, los números con cifras, los ordinales (`2.ª`), los números romanos, los nombres, las direcciones y las abreviaturas. Una palabra en minúsculas que no conocen ni el diccionario ni las reglas se adivina, con `source` igual a `"guess"`: por su última parte tras un guion, por la palabra sin un prefijo conocido, como un verbo con clíticos o por las palabras del diccionario con sus terminaciones, entre las que elige un pequeño modelo entrenado con las palabras del diccionario. Una palabra adivinada también tiene sus formas.
 
-```python
+```pycon
 >>> [(a.lemma, a.pos, a.source) for w in ["2.ª", "10.000", "xii"] for a in morph.analyze(w)]
 [('2.º', 'ADJ', 'rule'), ('10000', 'NUM', 'rule'), ('xii', 'NUM', 'rule')]
 >>> [(morph.analyze(w)[0].lemma, morph.analyze(w)[0].source) for w in ["supergallos", "esbeltísima"]]
@@ -174,7 +174,7 @@ Más detalles en la documentación: [tokens fuera del diccionario](https://serge
 
 Una palabra en minúsculas fuera del diccionario puede ser una grafía coloquial o antigua de una palabra del diccionario: un participio sin su `d` (`trabajao`), una `-á` final por `-ad` (`caridá`), una `f` o una `h` aspiradas (`juerza`), la antigua `es` por `ex` (`estranjero`); el diccionario también tiene grafías de palabras como suenan (`na`, `pos`, `güeno`). Esa palabra recibe los análisis de la palabra estándar, y `word` es su grafía estándar. Las palabras propias toman las formas de una palabra modelo del diccionario: `Analyzer(words=...)` y la opción `-w` del comando.
 
-```python
+```pycon
 >>> [(a.word, a.lemma) for a in (morph.analyze(w)[0] for w in ["trabajao", "caridá", "na"])]
 [('trabajado', 'trabajar'), ('caridad', 'caridad'), ('nada', 'nada')]
 >>> own = Analyzer(words={"tiktokear": "bloguear"})
@@ -194,7 +194,7 @@ Más detalles en la documentación: [grafías coloquiales](https://sergeyshk.git
 
 `forms()` da las formas del lexema de un análisis en el orden de su paradigma, e `inflect` da la forma con los rasgos de UD dados y conserva los demás rasgos del análisis. Una variante, como una forma de `vos` o una grafía antigua, solo sale de una variante.
 
-```python
+```pycon
 >>> morph.analyze("gata")[0].inflect(Number="Plur")
 'gatas'
 >>> morph.analyze("hablás")[0].inflect(Mood="Imp")
@@ -237,7 +237,7 @@ cd esMorph
 make deps        # crear el entorno, instalar las dependencias y compilar el módulo de Rust
 make dictionary  # crear el diccionario a partir de la instantánea de Wiktionary, los recuentos de treebanks y los modelos
 make test        # ejecutar las pruebas de Python, los ejemplos de los docstrings (doctest) y las pruebas de Rust
-make lint        # ruff, mypy, rustfmt y clippy
+make lint        # ruff, mypy, stubtest, rustfmt, clippy y rustdoc
 ```
 
 La lista completa de comandos está en `make help`. La documentación es bilingüe: las páginas en inglés `docs/*.md` con las páginas en español `docs/*.es.md` al lado; al editar una página, actualice las dos versiones.

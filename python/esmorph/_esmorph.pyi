@@ -41,8 +41,8 @@ class Analysis:
         """Words of the token: a verb and clitics, a contraction, a number and sign, or the word"""
 
     @property
-    def source(self) -> str:
-        """Where the analysis comes from: "dictionary", "clitics", "rule" or "guess\""""
+    def source(self) -> Literal["dictionary", "clitics", "rule", "guess"]:
+        """Where the analysis comes from"""
 
     @property
     def diminutive_of(self) -> str | None:

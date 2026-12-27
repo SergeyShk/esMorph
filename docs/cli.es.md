@@ -66,7 +66,7 @@ Los lemas de las palabras de una oración separados por espacios, una línea por
 
 ### conllu
 
-CoNLL-U como lo escribe anySeg: los tokens multipalabra con sus palabras, los comentarios `sent_id` y `text` y, con la entrada `text`, `newdoc` al comienzo de un archivo, `newpar` al comienzo de un párrafo, `SpaceAfter=No` y `SpacesAfter` en MISC. El resultado es el mismo que el de [`annotate`](analyzer.md#annotate) del texto entero, salvo en los párrafos de más de 256 KiB. El análisis no da árbol sintáctico: con las entradas `text` y `tokens` las columnas HEAD y DEPREL son `_`, así que una herramienta que necesita un árbol, como el script de evaluación de la tarea compartida CoNLL 2018, lee el resultado de `-i conllu` sobre un archivo que lo tiene.
+CoNLL-U como lo escribe anySeg: los tokens multipalabra con sus palabras, los comentarios `sent_id` y `text`, `newdoc` al comienzo de un archivo, `newpar` al comienzo de un párrafo (las oraciones de un archivo de `tokens` son un solo párrafo) y, con la entrada `text`, `SpaceAfter=No` y `SpacesAfter` en MISC. El resultado es el mismo que el de [`annotate`](analyzer.md#annotate) del texto entero, salvo en los párrafos de más de 256 KiB. El análisis no da árbol sintáctico: con las entradas `text` y `tokens` las columnas HEAD y DEPREL son `_`, así que una herramienta que necesita un árbol, como el script de evaluación de la tarea compartida CoNLL 2018, lee el resultado de `-i conllu` sobre un archivo que lo tiene.
 
 ``` bash
 echo "Dímelo del mar." | esmorph -f conllu

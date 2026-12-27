@@ -1,7 +1,6 @@
 # /// script
 # requires-python = ">=3.11,<3.14"
 # dependencies = [
-#     "esmorph",
 #     "simplemma==2.0.0",
 #     "spacy==3.8.16",
 #     "es-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl",
@@ -29,11 +28,11 @@ Description:
     size (the best of three processes).
     Writes Markdown tables, results.json in the data directory (a run of some systems updates only
     their results) and the chart in SVG.
-    The versions of all packages are pinned in compare.py.lock; esMorph is the version from it or a
-    wheel from `--with`
+    The versions of the other packages are pinned in compare.py.lock; esMorph is the build of the
+    repository (`--with-editable .`) or a wheel (`--with`)
 
 Example:
-    uv run scripts/compare.py target/compare --chart docs/img/speed.svg
+    uv run --with-editable . scripts/compare.py target/compare --chart docs/img/speed.svg
     uv run --with dist/esmorph-*.whl scripts/compare.py target/compare --systems esmorph simplemma
 """
 
@@ -307,7 +306,7 @@ def esmorph_system(data: Path) -> System:
 
     def convert(text: Text, found: object) -> list[list[list[Candidate]]]:
         analyses = iter(found)
-        # A word without analyses keeps its lowercase form as the lemma, as `lemmatize` gives it
+        # Before 0.9.0 a word that nothing analyzes had no analyses
         return [
             [
                 [(a.lemma, a.pos, dict(a.feats)) for a in next(analyses)] or [(w.lower(), "", {})]
@@ -981,9 +980,14 @@ def main() -> None:
         # Versions of Python and the packages - for the description of the measurement
         packages = ["esmorph", "simplemma", "spacy", "es-core-news-sm", "stanza", "torch"]
         packages += ["ablaut", "verbecc"]
-        environment = {"python": sys.version.split()[0]}
-        environment |= {package: metadata.version(package) for package in packages}
-        (data / "environment.json").write_text(json.dumps(environment, indent=2), encoding="utf-8")
+        used = data / "environment.json"
+        environment = json.loads(used.read_text(encoding="utf-8")) if used.exists() else {}
+        environment["python"] = sys.version.split()[0]
+        for package in packages:
+            # esMorph is not in the lock file: a run of other systems has none
+            with contextlib.suppress(metadata.PackageNotFoundError):
+                environment[package] = metadata.version(package)
+        used.write_text(json.dumps(environment, indent=2), encoding="utf-8")
         saved.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     report(results)
     if args.chart:

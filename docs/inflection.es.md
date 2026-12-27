@@ -4,7 +4,11 @@ Cada análisis conoce su lexema: las formas de la palabra con el mismo lema y la
 
 ## Formas del lexema { #forms }
 
-`forms()` devuelve las formas como análisis iguales a los de `analyze`, con `prob` igual a 1. Primero va el lema y después el paradigma: para un verbo, el infinitivo, el gerundio, los participios y las formas personales por modo (indicativo, condicional, subjuntivo, imperativo), tiempo, número y persona; para un sustantivo o un adjetivo, por número y género. Las variantes - las formas de `vos` y las grafías antiguas y regionales - siguen al paradigma. Un análisis es igual a su forma de `forms()`: la probabilidad no participa en la comparación.
+``` {.python .signature}
+forms()
+```
+
+Devuelve las formas como análisis iguales a los de `analyze`, con `prob` igual a 1. Primero va el lema y después el paradigma: para un verbo, el infinitivo, el gerundio, los participios y las formas personales por modo (indicativo, condicional, subjuntivo, imperativo), tiempo, número y persona; para un sustantivo o un adjetivo, por número y género. Las variantes - las formas de `vos` y las grafías antiguas y regionales - siguen al paradigma. Un análisis es igual a su forma de `forms()`: la probabilidad no participa en la comparación.
 
 === "Código"
 
@@ -25,7 +29,11 @@ Cada análisis conoce su lexema: las formas de la palabra con el mismo lema y la
 
 ## Forma según los rasgos { #inflect }
 
-`inflect(**feats)` devuelve como cadena la forma con los rasgos indicados. Los rasgos no indicados se conservan en lo posible: `gatos` en singular es `gato`, en femenino `gatas`. Un infinitivo o un gerundio al que se le pide un tiempo, un modo, una persona o un número da una forma personal.
+``` {.python .signature}
+inflect(**feats)
+```
+
+Devuelve como cadena la forma con los rasgos indicados. Los rasgos no indicados se conservan en lo posible: `gatos` en singular es `gato`, en femenino `gatas`. Un infinitivo o un gerundio al que se le pide un tiempo, un modo, una persona o un número da una forma personal.
 
 === "Código"
 
